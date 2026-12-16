@@ -1,0 +1,209 @@
+"""yt-dlp-Adapter: Metadaten, Proxy-Download, Stream-URLs für den verlustarmen Export, Fehler-Mapping."""
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import yt_dlp
+from yt_dlp.utils import DownloadError, ExtractorError
+
+from ..core.config import get_settings
+from ..core.errors import ClipError, ErrorCode
+from ..system.binaries import deno_path, ffmpeg_path
+from .url_parser import SourceRef
+
+log = logging.getLogger("clipforge.ytdlp")
+
+_ERROR_PATTERNS: list[tuple[str, ErrorCode, str, str]] = [
+    (r"DRM|protected by|widevine", ErrorCode.DRM_PROTECTED,
+     "Das Video ist DRM-geschützt und kann nicht verarbeitet werden.", "DRM-Inhalte werden bewusst nicht unterstützt."),
+    (r"available in your country|geo.?restrict|blocked it in your country|not available in your region", ErrorCode.GEO_BLOCKED,
+     "Das Video ist in deiner Region gesperrt.", "Nur verfügbar, wo der Rechteinhaber es freigegeben hat."),
+    (r"Sign in to confirm your age|age.?restrict|inappropriate for some users", ErrorCode.AGE_RESTRICTED,
+     "Das Video ist altersbeschränkt.", "In den Einstellungen Browser-Cookies eines angemeldeten Kontos hinterlegen."),
+    (r"members-only|Join this channel|subscriber.?only|subscribers-only|only available to subscribers",
+     ErrorCode.SUBSCRIBER_ONLY, "Nur für Kanalmitglieder/Abonnenten verfügbar.",
+     "Browser-Cookies eines berechtigten Kontos in den Einstellungen hinterlegen."),
+    (r"Private video|This video is private", ErrorCode.PRIVATE_VIDEO, "Das Video ist privat.", ""),
+    (r"Sign in to confirm you.re not a bot|login required|requires authentication|use --cookies",
+     ErrorCode.LOGIN_REQUIRED, "Die Plattform verlangt eine Anmeldung.",
+     "In den Einstellungen 'Cookies aus Browser' (z. B. firefox) oder eine cookies.txt angeben."),
+    (r"will begin in|Premieres in|This live event will begin|is not currently live.*scheduled",
+     ErrorCode.LIVE_NOT_STARTED, "Der Livestream hat noch nicht begonnen.", "Nach Start erneut versuchen."),
+    (r"is offline|not currently live|The channel is not currently live", ErrorCode.NOT_LIVE,
+     "Der Kanal ist gerade nicht live.", "Für vergangene Streams den VOD-Link (twitch.tv/videos/…) verwenden."),
+    (r"Video \d+ does not exist|vod.*(expired|deleted)|HTTP Error 404", ErrorCode.VOD_EXPIRED,
+     "Das Video/VOD existiert nicht mehr oder ist abgelaufen.", ""),
+    (r"Video unavailable|has been removed|account.*terminated|This video is not available",
+     ErrorCode.VIDEO_UNAVAILABLE, "Das Video ist nicht verfügbar.", ""),
+    (r"HTTP Error 429|Too Many Requests|rate.?limit", ErrorCode.RATE_LIMITED,
+     "Zu viele Anfragen – die Plattform drosselt gerade.", "Einige Minuten warten oder Cookies hinterlegen."),
+    (r"JavaScript runtime|js runtime|n challenge|nsig extraction failed|Signature extraction failed",
+     ErrorCode.JS_RUNTIME_MISSING, "YouTube benötigt eine JavaScript-Runtime für yt-dlp.",
+     "Deno installieren: winget install DenoLand.Deno – danach ClipForge neu starten."),
+    (r"Unsupported URL", ErrorCode.UNSUPPORTED_SITE, "Dieser Link wird nicht unterstützt.", ""),
+    (r"Unable to download|Connection|timed out|Temporary failure|getaddrinfo|Network is unreachable|proxy",
+     ErrorCode.NETWORK_ERROR, "Netzwerkfehler beim Abruf.", "Internetverbindung prüfen und erneut versuchen."),
+    (r"No space left", ErrorCode.DISK_FULL, "Kein Speicherplatz mehr frei.", ""),
+]
+
+
+def map_error(exc: BaseException) -> ClipError:
+    msg = str(exc)
+    for pattern, code, text, hint in _ERROR_PATTERNS:
+        if re.search(pattern, msg, re.IGNORECASE):
+            if code == ErrorCode.JS_RUNTIME_MISSING and deno_path():
+                continue  # Deno vorhanden → anderes Problem
+            return ClipError(code, text, hint, detail=msg)
+    return ClipError(ErrorCode.DOWNLOAD_FAILED, "Download fehlgeschlagen.",
+                     "yt-dlp aktualisieren (uv sync --upgrade-package yt-dlp) und erneut versuchen.", detail=msg)
+
+
+class _Logger:
+    def debug(self, msg: str) -> None:
+        if not msg.startswith("[debug]"):
+            log.debug(msg)
+
+    def info(self, msg: str) -> None:
+        log.debug(msg)
+
+    def warning(self, msg: str) -> None:
+        log.info(msg)
+
+    def error(self, msg: str) -> None:
+        log.warning(msg)
+
+
+def base_opts() -> dict[str, Any]:
+    s = get_settings()
+    opts: dict[str, Any] = {
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "noplaylist": True,
+        "logger": _Logger(),
+        "ffmpeg_location": ffmpeg_path(),
+        "retries": 5,
+        "fragment_retries": 10,
+        "concurrent_fragment_downloads": 4,
+        "socket_timeout": 30,
+    }
+    if s.cookies_file:
+        opts["cookiefile"] = s.cookies_file
+    if s.cookies_from_browser:
+        opts["cookiesfrombrowser"] = (s.cookies_from_browser,)
+    return opts
+
+
+def extract_info(ref: SourceRef, *, extra: dict | None = None) -> dict:
+    try:
+        with yt_dlp.YoutubeDL({**base_opts(), "skip_download": True, **(extra or {})}) as ydl:
+            info = ydl.extract_info(ref.url, download=False)
+            return ydl.sanitize_info(info)  # type: ignore[return-value]
+    except (DownloadError, ExtractorError) as e:
+        raise map_error(e) from e
+
+
+def summarize(info: dict) -> dict:
+    """Relevante Metadaten für Projekt und Highlight-Erkennung."""
+    return {
+        "title": info.get("title") or info.get("fulltitle") or "",
+        "channel": info.get("channel") or info.get("uploader") or "",
+        "duration": float(info.get("duration") or 0),
+        "thumbnail": info.get("thumbnail") or "",
+        "is_live": bool(info.get("is_live")),
+        "chapters": [
+            {"start": c.get("start_time", 0), "end": c.get("end_time", 0), "title": c.get("title", "")}
+            for c in (info.get("chapters") or [])
+        ],
+        "heatmap": [
+            {"start": h.get("start_time", 0), "end": h.get("end_time", 0), "value": h.get("value", 0)}
+            for h in (info.get("heatmap") or [])
+        ],
+        "width": info.get("width") or 0,
+        "height": info.get("height") or 0,
+        "fps": info.get("fps") or 0,
+        "max_height": max((f.get("height") or 0 for f in info.get("formats") or []), default=0),
+    }
+
+
+def _hook(cb: Callable[[float], None] | None, check: Callable[[], None] | None) -> Callable[[dict], None]:
+    state = {"parts": 0, "last_file": None}
+
+    def hook(d: dict) -> None:
+        if check:
+            check()
+        if not cb:
+            return
+        if d.get("filename") != state["last_file"]:
+            state["last_file"] = d.get("filename")
+            state["parts"] += 1
+        if d.get("status") == "downloading":
+            total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+            frac = (d.get("downloaded_bytes") or 0) / total if total else 0.0
+            if not frac and d.get("fragment_count"):
+                frac = (d.get("fragment_index") or 0) / d["fragment_count"]
+            # Video (Teil 1) ≈ 85 %, Audio (Teil 2) ≈ 15 %
+            cb(frac * 0.85 if state["parts"] <= 1 else 0.85 + frac * 0.15)
+
+    return hook
+
+
+def download_proxy(ref: SourceRef, dest_dir: Path, *, on_progress: Callable[[float], None] | None = None,
+                   check_cancel: Callable[[], None] | None = None) -> Path:
+    """Lädt eine kleine, browserfreundliche Arbeitskopie (H.264/AAC, ≤ proxy_height) für Analyse und Vorschau."""
+    h = get_settings().proxy_height
+    out = dest_dir / "proxy.%(ext)s"
+    opts = {
+        **base_opts(),
+        "outtmpl": str(out),
+        "format": f"bv*[height<={h}]+ba/b[height<={h}]/wv*+ba/w",
+        "format_sort": [f"res:{h}", "vcodec:h264", "acodec:aac", "proto:https"],
+        "merge_output_format": "mp4",
+        "progress_hooks": [_hook(on_progress, check_cancel)],
+        "postprocessor_args": {"merger": ["-movflags", "+faststart"]},
+    }
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([ref.url])
+    except (DownloadError, ExtractorError) as e:
+        raise map_error(e) from e
+    files = sorted(dest_dir.glob("proxy.*"), key=lambda p: p.stat().st_size, reverse=True)
+    files = [f for f in files if f.suffix in (".mp4", ".mkv", ".webm")]
+    if not files:
+        raise ClipError(ErrorCode.DOWNLOAD_FAILED, "Proxy-Datei wurde nicht erzeugt.")
+    return files[0]
+
+
+def resolve_streams(ref: SourceRef, max_height: int) -> dict:
+    """Ermittelt direkte Stream-URLs in bestmöglicher Qualität (bis max_height).
+
+    Der Export liest daraus nur den benötigten Abschnitt direkt mit ffmpeg (framegenau, ein einziger Encode).
+    """
+    fmt = (f"bv*[height<={max_height}]+ba/b[height<={max_height}]/bv*+ba/b")
+    info = extract_info(ref, extra={
+        "format": fmt,
+        # Höchste Auflösung, dann höchste FPS, dann höchste Bitrate – Codec egal, da neu encodiert wird
+        "format_sort": [f"res:{max_height}", "fps", "tbr", "asr"],
+    })
+    req = info.get("requested_formats") or [info]
+    inputs = []
+    for f in req:
+        inputs.append({
+            "url": f["url"],
+            "headers": f.get("http_headers") or info.get("http_headers") or {},
+            "has_video": f.get("vcodec") not in (None, "none"),
+            "has_audio": f.get("acodec") not in (None, "none"),
+            "height": f.get("height"),
+            "width": f.get("width"),
+            "fps": f.get("fps"),
+            "format_id": f.get("format_id"),
+            "protocol": f.get("protocol"),
+        })
+    v = next((i for i in inputs if i["has_video"]), None)
+    return {"inputs": inputs, "height": v["height"] if v else None, "width": v["width"] if v else None,
+            "fps": v["fps"] if v else None,
+            "format": "+".join(i["format_id"] or "?" for i in inputs)}

@@ -1,0 +1,153 @@
+"""Gesichtsverfolgung für automatisches Reframing (9:16, 1:1) und Facecam-Erkennung.
+
+Primär MediaPipe Face Detector (google-ai-edge/mediapipe, Apache-2.0), Fallback OpenCV-Haar-Kaskade.
+"""
+from __future__ import annotations
+
+import logging
+import subprocess
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+
+from ..core.config import get_settings
+from ..system.binaries import NO_WINDOW, ffmpeg_path
+
+log = logging.getLogger("clipforge.faces")
+
+MP_MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/"
+                "float16/latest/blaze_face_short_range.tflite")
+SAMPLE_W = 480
+
+
+class _Detector:
+    def __init__(self) -> None:
+        self.kind = "none"
+        self._mp = None
+        self._cv = None
+        try:
+            import mediapipe as mp
+            from mediapipe.tasks.python import BaseOptions, vision
+
+            model = get_settings().models_dir / "blaze_face_short_range.tflite"
+            if not model.exists():
+                urllib.request.urlretrieve(MP_MODEL_URL, model)
+            self._mp = vision.FaceDetector.create_from_options(
+                vision.FaceDetectorOptions(base_options=BaseOptions(model_asset_path=str(model)),
+                                           min_detection_confidence=0.5))
+            self._mpmod = mp
+            self.kind = "mediapipe"
+        except Exception as e:  # noqa: BLE001
+            log.info("MediaPipe nicht nutzbar (%s) – nutze OpenCV-Haar.", e)
+            import cv2
+
+            self._cv = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+            self.kind = "haar"
+
+    def detect(self, rgb: np.ndarray) -> list[tuple[float, float, float, float, float]]:
+        """→ [(x, y, w, h, score)] normiert auf 0..1."""
+        h, w = rgb.shape[:2]
+        if self._mp is not None:
+            img = self._mpmod.Image(image_format=self._mpmod.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
+            res = self._mp.detect(img)
+            out = []
+            for d in res.detections:
+                b = d.bounding_box
+                out.append((b.origin_x / w, b.origin_y / h, b.width / w, b.height / h,
+                            d.categories[0].score if d.categories else 0.5))
+            return out
+        import cv2
+
+        gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+        faces = self._cv.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24))
+        return [(x / w, y / h, fw / w, fh / h, 0.6) for (x, y, fw, fh) in faces]
+
+
+_detector: _Detector | None = None
+
+
+def detector() -> _Detector:
+    global _detector
+    if _detector is None:
+        _detector = _Detector()
+    return _detector
+
+
+def _frames(src: Path, start: float, end: float, fps: float, src_w: int, src_h: int):
+    h = int(round(SAMPLE_W * src_h / max(src_w, 1) / 2) * 2) or 270
+    proc = subprocess.Popen(
+        [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", f"{start:.3f}", "-i", str(src),
+         "-t", f"{end - start:.3f}", "-vf", f"fps={fps},scale={SAMPLE_W}:{h}", "-f", "rawvideo",
+         "-pix_fmt", "rgb24", "-"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+    size = SAMPLE_W * h * 3
+    i = 0
+    assert proc.stdout
+    while True:
+        buf = proc.stdout.read(size)
+        if len(buf) < size:
+            break
+        yield start + i / fps, np.frombuffer(buf, dtype=np.uint8).reshape(h, SAMPLE_W, 3)
+        i += 1
+    proc.wait()
+
+
+def track_faces(src: Path, start: float, end: float, src_w: int, src_h: int, *, fps: float = 4.0,
+                on_progress: Callable[[float], None] | None = None,
+                check_cancel: Callable[[], None] | None = None) -> dict:
+    """Verfolgt das Hauptgesicht. Rückgabe: Keyframes [{t, cx, cy, size}] relativ zum Clipstart + Median-Box."""
+    det = detector()
+    raw: list[tuple[float, tuple | None]] = []
+    prev = None
+    total = max(1, int((end - start) * fps))
+    for k, (t, frame) in enumerate(_frames(src, start, end, fps, src_w, src_h)):
+        if check_cancel:
+            check_cancel()
+        faces = det.detect(frame)
+        pick = None
+        if faces:
+            def rank(f, prev=prev):  # groß + nah am vorherigen Gesicht
+                cx, cy = f[0] + f[2] / 2, f[1] + f[3] / 2
+                cont = 0 if prev is None else abs(cx - prev[0]) + abs(cy - prev[1])
+                return f[2] * f[3] * f[4] - 0.3 * cont
+            f = max(faces, key=rank)
+            pick = (f[0] + f[2] / 2, f[1] + f[3] / 2, f[2], f[3], f[0], f[1])
+            prev = pick
+        raw.append((t - start, pick))
+        if on_progress:
+            on_progress(min(1.0, (k + 1) / total))
+
+    found = [p for _, p in raw if p]
+    if not found:
+        return {"detector": det.kind, "keyframes": [], "box": None, "coverage": 0.0}
+    # Lücken füllen (letzter bekannter Wert), dann ruhige Kameraführung: Totzone + exponentielle Glättung
+    keys = []
+    last = found[0]
+    cam_x, cam_y = last[0], last[1]
+    for t, p in raw:
+        if p:
+            last = p
+        tx, ty = last[0], last[1]
+        if abs(tx - cam_x) > 0.04:
+            cam_x += (tx - cam_x) * 0.35
+        if abs(ty - cam_y) > 0.06:
+            cam_y += (ty - cam_y) * 0.25
+        keys.append({"t": round(t, 3), "cx": round(cam_x, 4), "cy": round(cam_y, 4), "size": round(last[3], 4)})
+    arr = np.array([(p[4], p[5], p[2], p[3]) for p in found])
+    box = np.median(arr, axis=0).tolist()
+    return {"detector": det.kind, "keyframes": keys, "coverage": round(len(found) / len(raw), 3),
+            "box": {"x": box[0], "y": box[1], "w": box[2], "h": box[3]}}
+
+
+def suggest_facecam(box: dict | None) -> dict | None:
+    """Leitet aus der Median-Gesichtsbox ein Facecam-Rechteck ab (für Streams mit fester Webcam-Ecke)."""
+    if not box:
+        return None
+    cx, cy = box["x"] + box["w"] / 2, box["y"] + box["h"] / 2
+    w = min(1.0, box["w"] * 3.2)
+    h = min(1.0, box["h"] * 3.0)
+    x = min(max(0.0, cx - w / 2), 1 - w)
+    y = min(max(0.0, cy - h / 2), 1 - h)
+    return {"x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4)}
