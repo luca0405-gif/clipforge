@@ -19,6 +19,8 @@ WEIGHTS = {"audience": 0.24, "hook": 0.22, "intensity": 0.18, "peak": 0.1, "payo
            "speech": 0.06}
 LABELS = {"audience": "Zuschauer-Signal", "hook": "Starker Einstieg", "intensity": "Durchgehend intensiv",
           "peak": "Großer Höhepunkt", "payoff": "Klarer Payoff", "length": "Ideale Länge", "speech": "Viel Sprache"}
+WEAK = {"audience": "Wenig Zuschauer-Reaktion", "hook": "Schwacher Einstieg", "intensity": "Wenig Intensität",
+        "peak": "Kein klarer Höhepunkt", "payoff": "Payoff fehlt", "length": "Ungünstige Länge", "speech": "Wenig Sprache"}
 HOOK_SECONDS = 3.0
 _cache: dict = {"mtime": None, "weights": None}
 
@@ -118,7 +120,7 @@ def finalize(parts: dict[str, float], weights: dict[str, float] | None = None) -
     # Spreizung: mittelmäßige Clips landen im Mittelfeld, nur echte Treffer über 80
     value = round(100 * float(np.clip(total, 0, 1)) ** 1.15, 1)
     strengths = [LABELS[k] for k, v in sorted(parts.items(), key=lambda kv: -kv[1] * weights[kv[0]]) if v >= 0.75][:3]
-    weak = [LABELS[k] for k, v in parts.items() if v < 0.4]
+    weak = [WEAK[k] for k, v in parts.items() if v < 0.4]
     return {"score": value, "parts": {k: round(v, 3) for k, v in parts.items()}, "strengths": strengths,
             "weaknesses": weak}
 

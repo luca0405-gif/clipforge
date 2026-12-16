@@ -126,14 +126,35 @@ export function ExportPanel({ project, clip }: { project: Project; clip: Clip | 
           <Segmented block label="Glas-Variante" value={settings.glass_mode} onChange={(glass_mode) => setSettings({ glass_mode })}
             options={[{ value: "dark", label: "Dunkles Glas" }, { value: "light", label: "Helles Glas" }]} />
         )}
+        {settings.captions !== "none" && (
+          <>
+            <span className="label">Animation</span>
+            <Segmented block label="Wort-Animation" value={settings.word_anim} onChange={(word_anim) => setSettings({ word_anim })}
+              options={[{ value: "reveal", label: "Wort für Wort", title: "Wörter erscheinen beim Sprechen und federn ein" },
+                { value: "highlight", label: "Aktives Wort", title: "Ganze Zeile sichtbar, gesprochenes Wort springt hervor" },
+                { value: "group", label: "Zeile", title: "Ganze Zeile blendet weich ein" }]} />
+          </>
+        )}
         {settings.captions !== "none" && !project.has_transcript && <span className="subtle" style={{ fontSize: "var(--text-2xs)" }}>Kein Projekt-Transkript: Der Clipbereich wird beim Export transkribiert.</span>}
       </div>
 
       <div className="opt-group">
         <span className="eyebrow">Qualität</span>
         <Segmented block label="Qualität" value={settings.quality} onChange={(quality) => setSettings({ quality })}
-          options={[{ value: "max", label: "Maximal", title: "Beste Quelle bis 4K, x264 slow CRF 16, AAC 320k" }, { value: "high", label: "Hoch", title: "GPU-Encoder, CQ 19" }, { value: "fast", label: "Schnell" }]} />
-        <label className="row" style={{ fontSize: "var(--text-sm)" }}><Switch checked={settings.normalize} onChange={(normalize) => setSettings({ normalize })} label="Lautheit normalisieren" />Lautheit normalisieren (−14 LUFS)</label>
+          options={[{ value: "max", label: "Maximal", title: "Beste SDR-Quelle bis 4K, NVENC p7 Zwei-Pass bzw. x264 slow CRF 16, AAC 384k" }, { value: "high", label: "Hoch", title: "GPU-Encoder, CQ 19" }, { value: "fast", label: "Schnell" }]} />
+        {settings.aspect !== "16:9" && (
+          <>
+            <span className="label">Auflösung</span>
+            <Segmented block label="Auflösung" value={settings.resolution} onChange={(resolution) => setSettings({ resolution })}
+              options={[{ value: "1080", label: "1080 × 1920", title: "Optimal für TikTok und Instagram Reels" },
+                { value: "2160", label: "4K für Shorts", title: "2160 × 3840: YouTube vergibt für 4K-Uploads den besseren VP9/AV1-Encode" }]} />
+          </>
+        )}
+        <span className="label">Encoder</span>
+        <Segmented block label="Encoder" value={settings.encoder_mode} onChange={(encoder_mode) => setSettings({ encoder_mode })}
+          options={[{ value: "auto", label: "Auto", title: "Grafikkarte, falls vorhanden, sonst CPU" }, { value: "gpu", label: "GPU", title: "NVENC / Quick Sync / AMF erzwingen" }, { value: "cpu", label: "CPU", title: "x264 – langsamer, minimal effizienter pro Bit" }]} />
+        <label className="row" style={{ fontSize: "var(--text-sm)" }}><Switch checked={settings.normalize} onChange={(normalize) => setSettings({ normalize })} label="Lautheit normalisieren" />Lautheit normalisieren (−14 LUFS, zwei Durchgänge)</label>
+        <label className="row" style={{ fontSize: "var(--text-sm)" }}><Switch checked={settings.sharpen} onChange={(sharpen) => setSettings({ sharpen })} label="Nachschärfen" />Nach Hochskalierung nachschärfen</label>
       </div>
 
       <div className="export-cta col">

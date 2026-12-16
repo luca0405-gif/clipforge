@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Clapperboard, FileText, Rocket, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, Clapperboard, FileText, Rocket, RotateCcw, Send, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "../../components/toasts";
@@ -14,8 +14,9 @@ import { Player } from "./Player";
 import { DEFAULT_EXPORT, useEditor } from "./store";
 import { Timeline } from "./Timeline";
 import { TranscriptPanel } from "./TranscriptPanel";
+import { UploadPanel } from "./UploadPanel";
 
-type Tab = "clips" | "transcript" | "export";
+type Tab = "clips" | "transcript" | "upload" | "export";
 
 export function EditorPage() {
   const { id = "" } = useParams();
@@ -129,6 +130,7 @@ export function EditorPage() {
           <Segmented<Tab> block label="Bereich" value={tab} onChange={setTab} options={[
             { value: "clips", label: <><Clapperboard />Clips{clips.data?.length ? ` (${clips.data.length})` : ""}</> },
             { value: "transcript", label: <><FileText />Text</> },
+            { value: "upload", label: <><Send />Upload</> },
             { value: "export", label: <><Rocket />Export</> },
           ]} />
         </div>
@@ -140,6 +142,7 @@ export function EditorPage() {
               onDelete={(cid) => api.deleteClip(cid).then(() => { if (useEditor.getState().selectedId === cid) useEditor.setState({ selectedId: null }); invalidateClips(); }).catch((e) => toast.error(e))} />
           )}
           {tab === "transcript" && <TranscriptPanel project={p} />}
+          {tab === "upload" && <UploadPanel clip={selected} />}
           {tab === "export" && <ExportPanel project={p} clip={selected} />}
         </div>
       </aside>

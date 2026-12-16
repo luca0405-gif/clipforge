@@ -8,6 +8,7 @@ import { Button, ErrorBox, Field, Progress, Slider } from "../../components/ui";
 import { useMotion } from "../../design/motion";
 import { api, ApiError } from "../../lib/api";
 import { fmtTime } from "../../lib/format";
+import { AutoWatch } from "./AutoWatch";
 
 export function LivePage() {
   const qc = useQueryClient();
@@ -26,6 +27,7 @@ export function LivePage() {
 
   return (
     <div className="page-inner">
+      <AutoWatch />
       <motion.section className="card glass refract col" style={{ gap: "var(--space-4)" }} {...m.list}>
         <div className="row"><Radio size={18} style={{ color: "var(--danger)" }} /><h2>Live-Clipping</h2></div>
         <p className="muted" style={{ margin: 0, fontSize: "var(--text-sm)" }}>ClipForge puffert einen laufenden Stream verlustfrei. Mit einem Klick sicherst du die letzten Sekunden als Projekt und schneidest es danach wie jedes andere Video.</p>

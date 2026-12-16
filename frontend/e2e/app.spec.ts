@@ -56,3 +56,29 @@ test("Editor: Clip wählen, exportieren, in der Bibliothek ansehen", async ({ pa
   await expect(page.locator(".dialog video")).toBeVisible();
   await expect(page.getByRole("link", { name: /Herunterladen/ })).toBeVisible();
 });
+
+test("Viralität: Clips sortiert, Upload-Texte, Bibliothek und Auto-Watch", async ({ page }) => {
+  await page.goto("/projects");
+  await page.getByTestId("project-card").first().click();
+  await expect(page.getByTestId("clip-item").first()).toBeVisible();
+  const badges = page.getByTestId("clip-item").getByTestId("virality");
+  const nums = (await badges.evaluateAll((els) => els.map((e) => Number(e.getAttribute("data-score")))));
+  expect(nums.length).toBeGreaterThan(0);
+  expect([...nums].sort((a, b) => b - a)).toEqual(nums);
+  await page.getByTestId("clip-item").first().click();
+  await page.getByRole("button", { name: /Upload/ }).first().click();
+  await expect(page.getByTestId("post-title")).not.toHaveValue("");
+  await expect(page.locator(".viral-ring")).toBeVisible();
+
+  await page.getByRole("link", { name: "Bibliothek" }).click();
+  await expect(page.getByTestId("feedback-bar")).toBeVisible();
+  await expect(page.getByTestId("export-card").first().getByTestId("virality")).toBeVisible();
+
+  await page.getByRole("link", { name: "Live" }).click();
+  await page.getByTestId("watch-channel").fill("ungültig kanal");
+  await page.getByRole("button", { name: "Beobachten" }).click();
+  await expect(page.getByText(/kein gültiger Twitch-Kanal/)).toBeVisible();
+  await page.getByTestId("watch-channel").fill(`twitch.tv/e2e_${Date.now() % 100000}`);
+  await page.getByRole("button", { name: "Beobachten" }).click();
+  await expect(page.getByTestId("watch-card").first()).toBeVisible();
+});

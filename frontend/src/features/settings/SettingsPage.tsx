@@ -3,15 +3,16 @@ import { CheckCircle2, Cpu, RefreshCw, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AppearanceControls } from "../../components/ThemeSwitcher";
 import { toast } from "../../components/toasts";
-import { Button, Field } from "../../components/ui";
+import { Button, Field, Slider, Switch } from "../../components/ui";
 import { api } from "../../lib/api";
 import type { Settings } from "../../lib/types";
 
 const SELECTS: Record<string, { label: string; options: [string, string][] }> = {
-  quality: { label: "Standard-Qualität", options: [["max", "Maximal (x264 slow, CRF 16)"], ["high", "Hoch (GPU, CQ 19)"], ["fast", "Schnell"]] },
-  encoder: { label: "Encoder", options: [["auto", "Automatisch"], ["libx264", "x264 (CPU)"], ["h264_nvenc", "NVIDIA NVENC"], ["h264_qsv", "Intel Quick Sync"], ["h264_amf", "AMD AMF"]] },
+  quality: { label: "Standard-Qualität", options: [["max", "Maximal (NVENC p7 Zwei-Pass bzw. x264 slow CRF 16)"], ["high", "Hoch (GPU, CQ 19)"], ["fast", "Schnell"]] },
+  encoder: { label: "Encoder", options: [["auto", "Automatisch (siehe GPU bevorzugen)"], ["libx264", "x264 (CPU)"], ["h264_nvenc", "NVIDIA NVENC"], ["h264_qsv", "Intel Quick Sync"], ["h264_amf", "AMD AMF"]] },
   whisper_model: { label: "Whisper-Modell", options: [["auto", "Automatisch (GPU: large-v3, CPU: large-v3-turbo)"], ["large-v3", "large-v3 (beste Qualität)"], ["large-v3-turbo", "large-v3-turbo"], ["medium", "medium"], ["small", "small (schnell)"], ["base", "base"]] },
   whisper_device: { label: "Whisper-Gerät", options: [["auto", "Automatisch"], ["cuda", "GPU (CUDA)"], ["cpu", "CPU"]] },
+  ai_metadata: { label: "Upload-Texte (Titel, Beschreibung, Hashtags)", options: [["auto", "Claude, falls Zugang vorhanden – sonst lokal"], ["claude", "Immer Claude"], ["local", "Nur lokal (ohne KI)"]] },
   cookies_from_browser: { label: "Cookies aus Browser (für Login/Alter/Mitglieder)", options: [["", "Keine"], ["firefox", "Firefox"], ["chrome", "Chrome"], ["edge", "Edge"], ["brave", "Brave"]] },
 };
 const TEXTS: Record<string, string> = {
@@ -19,6 +20,7 @@ const TEXTS: Record<string, string> = {
   cookies_file: "cookies.txt (Pfad)",
   ffmpeg_path: "ffmpeg-Pfad (leer = PATH)",
   twitch_downloader_path: "TwitchDownloaderCLI-Pfad",
+  anthropic_api_key: "Anthropic-API-Schlüssel (optional, für Claude-Texte)",
 };
 
 export function SettingsPage() {
@@ -74,8 +76,18 @@ export function SettingsPage() {
             </Field>
           ))}
           {Object.entries(TEXTS).map(([k, l]) => (
-            <Field key={k} label={l}><div className="field"><input value={String(draft[k] ?? "")} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} /></div></Field>
+            <Field key={k} label={l}><div className="field"><input type={k.endsWith("_key") ? "password" : "text"} autoComplete="off" value={String(draft[k] ?? "")} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} /></div></Field>
           ))}
+          <label className="row" style={{ fontSize: "var(--text-sm)" }}>
+            <Switch checked={draft.prefer_gpu !== false} onChange={(prefer_gpu) => setDraft({ ...draft, prefer_gpu })} label="GPU bevorzugen" />
+            Grafikkarte bevorzugen (NVENC / Quick Sync / AMF), auch bei „Maximal“
+          </label>
+          <Field label={`Auto-Watch: Twitch-Kanäle alle ${draft.watch_interval ?? 120} s prüfen`}>
+            <Slider value={Number(draft.watch_interval ?? 120)} min={30} max={600} step={30} onChange={(watch_interval) => setDraft({ ...draft, watch_interval })} label="Prüfintervall" />
+          </Field>
+          <Field label={`Score-Feedback: Aufrufe alle ${draft.stats_interval_hours ?? 6} h abrufen`}>
+            <Slider value={Number(draft.stats_interval_hours ?? 6)} min={1} max={48} step={1} onChange={(stats_interval_hours) => setDraft({ ...draft, stats_interval_hours })} label="Abrufintervall" />
+          </Field>
           <Field label={`Max. Quellauflösung für Export: ${draft.export_max_height ?? 2160}p`}>
             <div className="field"><select value={String(draft.export_max_height ?? 2160)} onChange={(e) => setDraft({ ...draft, export_max_height: Number(e.target.value) })}>
               {[2160, 1440, 1080, 720].map((h) => <option key={h} value={h}>{h}p</option>)}

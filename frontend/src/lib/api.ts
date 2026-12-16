@@ -1,6 +1,6 @@
 import type {
-  Analysis, ApiErrorBody, AudioData, Clip, Export, ExportSettings, Job, LiveSession, Project, Rect, Settings,
-  SystemReport, Transcript,
+  Analysis, ApiErrorBody, AudioData, Calibration, Clip, Export, ExportSettings, Job, LiveSession, PostText, Project,
+  Rect, Settings, SystemReport, Transcript, Watch,
 } from "./types";
 
 export class ApiError extends Error {
@@ -58,7 +58,9 @@ export const api = {
 
   clips: (pid: string) => req<Clip[]>("GET", `/projects/${pid}/clips`),
   createClip: (pid: string, c: { title: string; start: number; end: number }) => req<Clip>("POST", `/projects/${pid}/clips`, c),
-  updateClip: (id: string, c: Partial<Pick<Clip, "title" | "start" | "end" | "settings">>) => req<Clip>("PATCH", `/clips/${id}`, c),
+  updateClip: (id: string, c: Partial<Pick<Clip, "title" | "start" | "end" | "settings">> & { post?: PostText }) => req<Clip>("PATCH", `/clips/${id}`, c),
+  generatePost: (id: string, ai = true) => req<Clip>("POST", `/clips/${id}/post?ai=${ai}`),
+  rescore: (pid: string) => req<Clip[]>("POST", `/projects/${pid}/rescore`),
   deleteClip: (id: string) => req<void>("DELETE", `/clips/${id}`),
   exportClip: (id: string, s: ExportSettings) => req<Export>("POST", `/clips/${id}/export`, s),
 
@@ -68,6 +70,19 @@ export const api = {
   exportFile: (id: string, download = false) => `/api/exports/${id}/file${download ? "?download=true" : ""}`,
   exportThumb: (id: string) => `/api/exports/${id}/thumb`,
   exportSrt: (id: string) => `/api/exports/${id}/srt`,
+  addPublished: (id: string, url: string) => req<Export>("POST", `/exports/${id}/published`, { url }),
+  removePublished: (id: string, url: string) => req<Export>("DELETE", `/exports/${id}/published?url=${encodeURIComponent(url)}`),
+  refreshStats: (id: string) => req<Export>("POST", `/exports/${id}/stats`),
+  feedback: () => req<Calibration>("GET", "/feedback"),
+  calibrate: () => req<Calibration>("POST", "/feedback/calibrate"),
+  refreshFeedback: () => req<Calibration & { refreshed: number }>("POST", "/feedback/refresh"),
+
+  watches: () => req<Watch[]>("GET", "/watches"),
+  addWatch: (w: { channel: string; auto_export: boolean; top_n: number; min_virality: number; export_settings: Partial<ExportSettings> }) => req<Watch>("POST", "/watches", w),
+  updateWatch: (id: string, w: Partial<Pick<Watch, "enabled" | "auto_export" | "top_n" | "min_virality" | "export_settings">>) => req<Watch>("PATCH", `/watches/${id}`, w),
+  deleteWatch: (id: string) => req<void>("DELETE", `/watches/${id}`),
+  checkWatch: (id: string) => req<Watch>("POST", `/watches/${id}/check`),
+  processLatest: (id: string) => req<{ project_id: string; vod: { id: string; title: string } }>("POST", `/watches/${id}/process-latest`),
 
   jobs: (active = false) => req<Job[]>("GET", `/jobs?active=${active}`),
   cancelJob: (id: string) => req<{ cancelled: boolean }>("POST", `/jobs/${id}/cancel`),

@@ -14,6 +14,10 @@ export const DEFAULT_EXPORT: ExportSettings = {
   facecam: null,
   facecam_ratio: 0.4,
   facecam_top: true,
+  word_anim: "reveal",
+  resolution: "1080",
+  sharpen: true,
+  encoder_mode: "auto",
 };
 
 type EditorState = {

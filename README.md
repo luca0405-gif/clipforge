@@ -40,10 +40,48 @@ Die App prüft alles unter **Einstellungen → Systemprüfung** und zeigt den pa
    - YouTube-„Meistgesehen“-Heatmap und Kapitel
    - Twitch-Chat-Spikes (Nachrichtenrate, Emotes wie KEKW/Pog, um die Reaktionszeit verschoben)
    - Szenenschnitte, an denen Clip-Grenzen einrasten
-3. **Editor**: Vorschläge prüfen, in der Waveform-Timeline Bereiche ziehen oder verschieben, Transkript durchsuchen (Klick springt, Shift+Klick wählt den Satz).
-4. **Export**: Format, Layout, Untertitel und Qualität wählen. Fortschritt erscheint live unten rechts.
-5. **Bibliothek**: Vorschau, Download, SRT, Ordner öffnen, Nachbearbeiten.
-6. **Live**: Kanal (`twitch.tv/<name>`) oder laufenden YouTube-Stream puffern und mit einem Klick die letzten 30 s bis 5 Min. als Projekt sichern.
+3. **Editor**: Vorschläge prüfen (standardmäßig **nach Viralität sortiert**, umschaltbar auf Zeit), in der Waveform-Timeline Bereiche ziehen oder verschieben, Transkript durchsuchen (Klick springt, Shift+Klick wählt den Satz).
+4. **Upload-Tab**: Viralitäts-Aufschlüsselung des Clips sowie **Titel, Beschreibung und Hashtags** – bearbeitbar, einzeln oder komplett kopierbar, per Klick neu schreiben.
+5. **Export**: Format, Layout, Untertitel (inkl. Wort-Animation), Auflösung, Encoder und Qualität wählen. Fortschritt erscheint live unten rechts.
+6. **Bibliothek**: viralste Exporte zuerst, Vorschau, Download, SRT, Upload-Texte, Ordner öffnen, Nachbearbeiten – und **Link zum veröffentlichten Short/TikTok/Reel eintragen** (Score-Feedback).
+7. **Live**: **Auto-Watch** für Twitch-Kanäle (siehe unten) und Live-Puffer: Kanal oder laufenden YouTube-Stream puffern und mit einem Klick die letzten 30 s bis 5 Min. als Projekt sichern.
+
+### Viralitäts-Score (0–100)
+
+Jeder Clip – automatisch gefunden oder manuell angelegt – bekommt einen Score, der beim Verschieben der Grenzen sofort neu berechnet wird:
+
+| Komponente | Gewicht | Was zählt |
+|---|---|---|
+| Zuschauer-Signal | 24 % | YouTube „Meistgesehen“, Twitch-Chat-Spikes im Clip |
+| Hook | 22 % | Ausschlag in den ersten 3 s; Bonus für gesprochene Frage/Ausruf am Anfang |
+| Intensität | 18 % | oberstes Drittel des Highlight-Signals über die ganze Länge |
+| Höhepunkt | 10 % | stärkster Moment im Clip relativ zum ganzen Video |
+| Payoff | 10 % | Höhepunkt zwischen 35 % und 90 % (Aufbau davor, kurze Auflösung danach) |
+| Länge | 10 % | 15–40 s ideal, länger sinkt die Durchsehrate |
+| Sprache | 6 % | Wörter pro Sekunde (Untertitel halten Zuschauer) |
+
+Fehlende Signale (z. B. kein Chat bei YouTube) werden aus der Gewichtung herausgenommen. Ab 75 gilt ein Clip als „heiß“ (Flammen-Badge).
+
+### Score-Feedback (Kalibrierung mit echten Aufrufen)
+
+In der Bibliothek trägst du pro Export den Link zum veröffentlichten Beitrag ein (YouTube Shorts, TikTok, Instagram Reels). ClipForge ruft die Aufrufe anonym über yt-dlp ab – sofort und danach alle 6 Stunden (einstellbar). Ab 6 Beiträgen mit Aufrufen lernt der Score:
+
+- Leistung = Rang der log-Aufrufe **je Plattform** (die Kontogröße fällt heraus).
+- Nicht-negative kleinste Quadrate führen die Leistung auf die Score-Komponenten zurück.
+- Die gelernten Gewichte werden mit den Standardgewichten gemischt (Gewicht der Daten = n / (n + 15)), damit wenige Ausreißer nichts kaputtmachen.
+- Danach werden alle Clips neu bewertet. Die Bibliothek zeigt die Treffsicherheit (Rangkorrelation Score ↔ Aufrufe) vorher und nachher.
+
+Instagram liefert Aufrufe oft nur angemeldet: dafür in den Einstellungen „Cookies aus Browser“ setzen.
+
+### Auto-Watch (Twitch)
+
+Unter **Live → Auto-Watch** Kanäle hinzufügen. ClipForge prüft sie alle 2 Minuten (anonym, kein API-Schlüssel). Endet ein Stream, wird das neue VOD gesucht (Twitch braucht dafür oft einige Minuten), als Projekt angelegt und mit Chat, Audio und Transkript analysiert. Mit **Auto-Export** werden danach die besten *N* Clips ab einem Mindest-Score in deinem Wunschformat gerendert – inklusive Titel, Beschreibung und Hashtags. „Neuestes VOD clippen“ verarbeitet das letzte VOD sofort. Voraussetzung: ClipForge läuft, und der Kanal hat öffentliche VODs.
+
+### Upload-Texte (Titel, Beschreibung, Hashtags)
+
+- **Mit Claude** (empfohlen): Ist ein Anthropic-Zugang vorhanden (`ANTHROPIC_API_KEY` als Umgebungsvariable, `ant auth login` oder Schlüssel in den Einstellungen), schreibt Claude (`claude-opus-5-5`, strukturierte JSON-Ausgabe) Titel, Beschreibung und 5–8 Hashtags aus Transkript, Kanal, Kategorie und den Stärken laut Viralitäts-Score.
+- **Lokal** (ohne Netz/Kosten): Titel aus der stärksten Aussage (Ausruf/Frage bevorzugt), Beschreibung aus den ersten Sätzen plus Kanal, Hashtags aus Kanal, Kategorie, Schlagwörtern und Plattform.
+- Fällt Claude aus, wird automatisch lokal erzeugt (mit Hinweis). Der Schlüssel wird in der Oberfläche nur maskiert angezeigt.
 
 ### Tastenkürzel im Editor
 
@@ -69,17 +107,35 @@ Die App prüft alles unter **Einstellungen → Systemprüfung** und zeigt den pa
 
 ### Untertitel-Stile
 
-**Apple Glass** (Standard: Text auf echter Glas-Pille mit weichgezeichnetem Hintergrund, Randlicht und Schatten, dunkel oder hell), **Karaoke** (aktives Wort farbig), **Bold Pop** (große Großbuchstaben, Wort ploppt), **Clean**. Zusätzlich wird immer eine SRT-Datei erzeugt.
+**Apple Glass** (Standard: Text auf echter Glas-Pille mit weichgezeichnetem Hintergrund, Randlicht und Schatten, dunkel oder hell), **Karaoke** (aktives Wort farbig), **Bold Pop** (große Großbuchstaben), **Clean**. Zusätzlich wird immer eine SRT-Datei erzeugt.
+
+Animation (für jeden Stil wählbar):
+
+| Animation | Wirkung |
+|---|---|
+| **Wort für Wort** (Standard) | Wörter erscheinen genau beim Sprechen, federn von 78 % über 108 % auf 100 % ein (Spring) und blenden gleichzeitig ein; der Platz der kommenden Wörter ist reserviert, die Zeile springt nicht |
+| Aktives Wort | ganze Zeile sichtbar, das gesprochene Wort springt hervor (Stilfarbe) |
+| Zeile | ganze Zeile blendet weich ein |
 
 ### Qualität
 
 | Preset | Video | Audio |
 |---|---|---|
-| **Maximal** (Standard) | beste Quelle bis 4K, Lanczos-Skalierung, x264 `slow` CRF 16, High Profile, Original-FPS (max. 60) | AAC 320 kbit/s, 48 kHz |
+| **Maximal** (Standard) | GPU: NVENC `p7` + `tune hq`, Zwei-Pass in voller Auflösung (`multipass fullres`), CQ 17, Lookahead 32, räumliche + zeitliche AQ, B-Frames als Referenz · ohne GPU: x264 `slow` CRF 16, `tune film`, AQ-Modus 3 | AAC-LC 384 kbit/s, 48 kHz Stereo |
 | Hoch | GPU-Encoder (NVENC p6 / QSV / AMF), CQ 19 | AAC 256 kbit/s |
 | Schnell | GPU oder x264 `veryfast` | AAC 192 kbit/s |
 
-Der Export liest nur den benötigten Abschnitt direkt aus der Originalquelle (framegenau, ein einziger Encode). Lautheit wird optional auf −14 LUFS normalisiert. 16:9 behält die Quellauflösung, 9:16 wird 1080×1920.
+Upload-optimiert für YouTube Shorts, TikTok und Instagram Reels (gemäß YouTubes Upload-Empfehlung):
+
+- **Quelle**: beste SDR-Spur bis 4K mit höchster Bildrate und Bitrate (Video und Audio). HDR-Quellen (PQ/HLG) werden per Hable-Tonemapping sauber nach BT.709 gebracht, sonst wirken sie nach dem Upload ausgewaschen.
+- **Bildrate**: Quell-Bildrate bleibt erhalten (auch 59,94/29,97), konstant (Twitch-VODs sind teils variabel), maximal 60.
+- **Farbe**: BT.709, TV-Range, 4:2:0, korrekt getaggt; SD-Quellen werden von BT.601 umgerechnet.
+- **GOP**: geschlossen, Keyframe alle 0,5 s, 2 B-Frames, `faststart`.
+- **Skalierung**: Lanczos mit exakter Rundung; hochskalierte Ausschnitte (z. B. 1080p-Crop → 1080×1920, Faktor 1,78) werden dezent mit Contrast Adaptive Sharpening nachgeschärft – vor Glas-Pille und Schrift, damit Text nicht überschärft wird.
+- **Auflösung**: 9:16 als 1080×1920 (TikTok/Reels) oder **2160×3840 „4K für Shorts“** – YouTube vergibt 4K-Uploads den hochwertigeren VP9/AV1-Encode, auch bei Wiedergabe in 1080p.
+- **Lautheit**: Zwei-Pass-`loudnorm` auf −14 LUFS / −1 dBTP (linear, kein Pumpen), hochwertiges SoX-Resampling.
+
+Der Export liest nur den benötigten Abschnitt direkt aus der Originalquelle (framegenau, ein einziger Encode). 16:9 behält die Quellauflösung. Im Export-Panel lässt sich der Encoder pro Clip auf Auto/GPU/CPU stellen.
 
 ## Design-System
 
@@ -126,9 +182,9 @@ Bei Login-, Alters- oder Mitgliedersperren: in den Einstellungen „Cookies aus 
 ### Tests
 
 ```bash
-cd backend && uv run pytest                 # 34 Tests: URL-Parser, Fehler-Mapping, Scoring, Untertitel, E2E-Render aller Layouts
+cd backend && uv run pytest                 # 47 Tests: URL-Parser, Fehler, Scoring, Viralität, Kalibrierung, Auto-Watch, Untertitel, Encoder-Argumente, HDR, E2E-Render
 cd frontend && pnpm test                    # Vitest
-cd frontend && pnpm e2e                     # Playwright: Theme-Switch, Fehlermeldung, Editor → Export → Bibliothek
+cd frontend && pnpm e2e                     # Playwright: Theme-Switch, Fehlermeldung, Editor → Export → Bibliothek, Viralität/Upload/Auto-Watch
 ```
 
 Für `pnpm e2e` muss das Backend mit gebautem Frontend laufen und mindestens ein Projekt existieren. Lokale Testdatei: `curl -X POST localhost:8765/api/projects -H "Content-Type: application/json" -d "{\"url\":\"C:/Videos/test.mp4\"}"`. Eigener Chrome: `CHROME_PATH=…`.
@@ -140,10 +196,12 @@ backend/clipforge/
 ├─ api/        REST + WebSocket
 ├─ core/       Konfiguration, Fehlercodes, Pfade
 ├─ sources/    URL-Erkennung, yt-dlp-Adapter, ffmpeg-Hilfen, Twitch-Chat
-├─ analysis/   Audio, Whisper, Szenen, Gesichter, Signale, Scoring
+├─ analysis/   Audio, Whisper, Szenen, Gesichter, Signale, Scoring, Viralität
 ├─ render/     Filtergraph-Builder, Untertitel (ASS/SRT), Render-Pipeline
 ├─ jobs/       Job-Queue (SQLite + asyncio), Handler
-├─ live/       Live-Ringpuffer
+├─ live/       Live-Ringpuffer, Twitch-Auto-Watch
+├─ feedback/   Aufrufe abrufen, Score-Kalibrierung
+├─ publish/    Titel, Beschreibung, Hashtags (Claude/lokal)
 └─ system/     Programm- und Encoder-Erkennung
 frontend/src/
 ├─ design/     Tokens, Glas-Material, Motion, Refraktion, Umgebungsfarben

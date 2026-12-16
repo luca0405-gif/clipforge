@@ -40,6 +40,30 @@ export type ExportSettings = {
   facecam?: Rect | null;
   facecam_ratio: number;
   facecam_top: boolean;
+  word_anim: "reveal" | "highlight" | "group";
+  resolution: "1080" | "2160";
+  sharpen: boolean;
+  encoder_mode: "auto" | "gpu" | "cpu";
+};
+
+export type ViralityInfo = {
+  score: number;
+  parts: Partial<Record<"audience" | "hook" | "intensity" | "peak" | "payoff" | "length" | "speech", number>>;
+  strengths: string[];
+  weaknesses: string[];
+};
+
+export type PostText = { title: string; description: string; hashtags: string[]; source: string; note?: string };
+
+export type Published = {
+  platform: "youtube" | "tiktok" | "instagram";
+  url: string;
+  views: number | null;
+  likes?: number | null;
+  comments?: number | null;
+  posted_at?: string | null;
+  fetched_at?: string;
+  error?: string;
 };
 
 export type Clip = {
@@ -51,6 +75,9 @@ export type Clip = {
   origin: "auto" | "manual";
   score: number;
   reasons: string[];
+  virality: number;
+  virality_info: ViralityInfo | Record<string, never>;
+  post: PostText | Record<string, never>;
   settings: Partial<ExportSettings>;
 };
 
@@ -66,6 +93,9 @@ export type Export = {
   thumb_path: string;
   srt_path: string;
   aspect: string;
+  virality: number;
+  virality_info: ViralityInfo | Record<string, never>;
+  published: Published[];
   width: number;
   height: number;
   duration: number;
@@ -102,8 +132,38 @@ export type Analysis = {
 
 export type BinaryStatus = { name: string; found: boolean; path: string; version: string; required: boolean; purpose: string; hint: string };
 export type SystemReport = { platform: string; python: string; binaries: BinaryStatus[]; encoders: string[]; cuda: boolean };
-export type Settings = Record<string, string | number>;
+export type Settings = Record<string, string | number | boolean>;
 export type LiveSession = {
   id: string; url: string; platform: string; channel: string; buffer_minutes: number; running: boolean;
   error: string; buffered_seconds: number; started_at: number; clips: string[];
+};
+
+export type Watch = {
+  id: string;
+  channel: string;
+  enabled: boolean;
+  auto_export: boolean;
+  top_n: number;
+  min_virality: number;
+  export_settings: Partial<ExportSettings>;
+  status: "idle" | "live" | "waiting_vod" | "processing" | "error";
+  is_live: boolean;
+  live_title: string;
+  live_started_at: string | null;
+  last_checked_at: string | null;
+  last_vod_id: string;
+  last_project_id: string;
+  error: string;
+};
+
+export type Calibration = {
+  samples: number;
+  samples_now?: number;
+  min_samples: number;
+  calibrated: boolean;
+  weights: Record<string, number>;
+  default_weights: Record<string, number>;
+  correlation_before: number | null;
+  correlation_after: number | null;
+  updated_at: string | null;
 };
