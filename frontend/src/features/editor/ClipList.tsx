@@ -1,0 +1,51 @@
+import { Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { Button } from "../../components/ui";
+import { useMotion } from "../../design/motion";
+import { fmtTime } from "../../lib/format";
+import type { Clip, Project } from "../../lib/types";
+import { useEditor } from "./store";
+
+export function ClipList({ project, clips, onCreate, onRename, onDelete, onAnalyze, analyzing }: {
+  project: Project; clips: Clip[]; onCreate: () => void; onRename: (id: string, title: string) => void; onDelete: (id: string) => void;
+  onAnalyze: () => void; analyzing: boolean;
+}) {
+  const { selectedId, set, seek, inPoint, outPoint } = useEditor();
+  const m = useMotion();
+  const canCreate = inPoint != null && outPoint != null && outPoint > inPoint;
+  const maxScore = Math.max(0.01, ...clips.map((c) => c.score));
+  return (
+    <>
+      <div className="row">
+        <Button variant="primary" size="sm" onClick={onCreate} disabled={!canCreate} title="Bereich in der Timeline ziehen oder I/O setzen" data-testid="create-clip"><Plus />Clip aus Auswahl</Button>
+        <span className="spacer" />
+        <Button size="sm" onClick={onAnalyze} disabled={analyzing || !project.has_proxy}><Wand2 />{project.has_analysis ? "Neu analysieren" : "Highlights finden"}</Button>
+      </div>
+      {clips.length === 0 && (
+        <div className="empty" style={{ padding: "var(--space-8) var(--space-3)" }}>
+          <Sparkles />
+          <div style={{ fontSize: "var(--text-sm)" }}>{analyzing ? "Highlights werden gesucht …" : "Noch keine Clips. Ziehe einen Bereich in der Timeline oder lass Highlights finden."}</div>
+        </div>
+      )}
+      <AnimatePresence initial={false}>
+        {clips.map((c) => (
+          <motion.div key={c.id} layout {...m.list} className={`clip-item${selectedId === c.id ? " selected" : ""}`} data-testid="clip-item"
+            onClick={() => { set({ selectedId: c.id, inPoint: c.start, outPoint: c.end }); seek(c.start); }}>
+            <div className="row">
+              <input className="title-input" defaultValue={c.title} onClick={(e) => e.stopPropagation()}
+                onBlur={(e) => e.target.value !== c.title && onRename(c.id, e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} aria-label="Clip-Titel" />
+              <Button size="sm" icon variant="ghost" aria-label="Clip löschen" onClick={(e) => { e.stopPropagation(); onDelete(c.id); }}><Trash2 /></Button>
+            </div>
+            <div className="row subtle tnum" style={{ fontSize: "var(--text-xs)" }}>
+              <span>{fmtTime(c.start, true)} – {fmtTime(c.end, true)}</span><span>·</span><span>{(c.end - c.start).toFixed(1)} s</span>
+              <span className="spacer" />
+              {c.origin === "auto" && <span className="badge accent"><Sparkles />Auto</span>}
+            </div>
+            {c.score > 0 && <div className="score-bar" style={{ width: `${(c.score / maxScore) * 100}%` }} />}
+            {c.reasons.length > 0 && <div className="chips">{c.reasons.map((r) => <span key={r} className="badge">{r}</span>)}</div>}
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </>
+  );
+}

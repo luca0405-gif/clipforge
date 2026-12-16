@@ -1,0 +1,79 @@
+/* ==========================================================================
+   ClipForge Design Tokens – Kern
+   Komponenten verwenden NUR diese semantischen Variablen.
+   Die Themes (apple.css, xiaomi.css) belegen sie pro Modus (hell/dunkel).
+   Achsen auf <html>:  data-theme="apple|xiaomi"  data-mode="light|dark"  data-fx="full|lite|off"
+   ========================================================================== */
+:root {
+  /* Typografie */
+  --font-sans: "Inter Variable", Inter, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Inter Variable", Inter, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, monospace;
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 34px;
+  --text-3xl: 48px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --tracking-tight: -0.022em;
+  --tracking-display: -0.03em;
+  --tracking-caps: 0.06em;
+
+  /* Abstände (4er-Raster) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radien (Themes überschreiben) */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+
+  /* Bewegung – Dauer und Kurven (CSS); Spring-Werte liest motion.ts */
+  --dur-fast: 140ms;
+  --dur-medium: 260ms;
+  --dur-slow: 480ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0.9, 0.1, 1.05);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-type: spring; /* spring | tween */
+  --motion-stiffness: 380;
+  --motion-damping: 32;
+  --motion-mass: 0.9;
+  --motion-duration: 0.42; /* für tween */
+  --motion-bezier: 0.22, 1, 0.36, 1;
+  --motion-scale-in: 0.96; /* Startskalierung für Overlays */
+  --motion-lift: 8px; /* Startversatz für Overlays */
+  --ambient-speed: 36s;
+
+  /* Schichten */
+  --z-base: 1;
+  --z-sticky: 10;
+  --z-dock: 40;
+  --z-overlay: 80;
+  --z-toast: 100;
+
+  /* Dynamische Umgebungsfarbe (wird per JS aus dem aktiven Video gesetzt) */
+  --ambient-1: 88 120 255;
+  --ambient-2: 168 92 255;
+  --ambient-3: 40 200 220;
+
+  /* Layout */
+  --sidebar-w: 236px;
+  --topbar-h: 60px;
+}

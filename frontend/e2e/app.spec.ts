@@ -1,0 +1,58 @@
+import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("clipforge.appearance", JSON.stringify({ state: { theme: "apple", mode: "dark", fx: "full" }, version: 0 })));
+  await page.reload();
+});
+
+test("Theme-Switch Apple ↔ Xiaomi, Modus und Effektstufe", async ({ page }) => {
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "apple");
+  const radiusApple = await page.locator(".sidebar").evaluate((el) => getComputedStyle(el).borderRadius);
+
+  await page.getByTestId("theme-switcher").click();
+  await page.getByTestId("theme-xiaomi").click();
+  await expect(html).toHaveAttribute("data-theme", "xiaomi");
+  const blur = await page.locator(".sidebar").evaluate((el) => getComputedStyle(el).backdropFilter);
+  expect(blur).toContain("blur(52px)");
+  // Radius wird animiert – auf Endwert warten
+  await expect.poll(() => page.locator(".sidebar").evaluate((el) => getComputedStyle(el).borderRadius)).not.toBe(radiusApple);
+
+  await page.getByRole("button", { name: "Hell" }).click();
+  await expect(html).toHaveAttribute("data-mode", "light");
+  await page.getByRole("button", { name: "Aus" }).click();
+  await expect(html).toHaveAttribute("data-fx", "off");
+  expect(await page.locator(".sidebar").evaluate((el) => getComputedStyle(el).backdropFilter)).toBe("none");
+
+  await page.getByTestId("theme-apple").click();
+  await expect(html).toHaveAttribute("data-theme", "apple");
+  // Persistenz über Reload
+  await page.reload();
+  await expect(html).toHaveAttribute("data-mode", "light");
+  await expect(html).toHaveAttribute("data-fx", "off");
+});
+
+test("Ungültiger Link zeigt klare Fehlermeldung", async ({ page }) => {
+  await page.getByTestId("url-input").fill("https://vimeo.com/12345");
+  await page.getByRole("button", { name: /Clips erstellen/ }).click();
+  await expect(page.getByRole("alert")).toContainText("wird nicht unterstützt");
+});
+
+test("Editor: Clip wählen, exportieren, in der Bibliothek ansehen", async ({ page }) => {
+  await page.goto("/projects");
+  await page.getByTestId("project-card").first().click();
+  await expect(page.getByTestId("timeline")).toBeVisible();
+  await page.getByTestId("clip-item").first().click();
+  await page.getByRole("button", { name: /Export/ }).first().click();
+  await page.getByRole("button", { name: "Blur" }).click();
+  await page.getByRole("button", { name: "Schnell" }).click();
+  await page.getByRole("button", { name: "Keine" }).click();
+  await page.getByTestId("export").click();
+  await expect(page.getByTestId("jobs-dock")).toBeVisible();
+  await expect(page.locator(".toast").filter({ hasText: "Export fertig" })).toBeVisible({ timeout: 200_000 });
+  await page.getByRole("link", { name: "Bibliothek" }).click();
+  await page.getByTestId("export-card").first().click();
+  await expect(page.locator(".dialog video")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Herunterladen/ })).toBeVisible();
+});

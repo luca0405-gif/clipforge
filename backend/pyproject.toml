@@ -19,6 +19,8 @@ dependencies = [
 
 [project.optional-dependencies]
 faces = ["mediapipe>=0.10.14"]
+# NVIDIA-GPU für Whisper (cuBLAS + cuDNN 9 für CTranslate2)
+cuda = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10"]
 
 [project.scripts]
 clipforge = "clipforge.main:run"

@@ -141,6 +141,27 @@ def project_media(pid: str, s: Session = Depends(get_session)) -> FileResponse:
     return FileResponse(path, media_type="video/mp4")
 
 
+@router.get("/projects/{pid}/thumb")
+def project_thumb(pid: str, s: Session = Depends(get_session)) -> FileResponse:
+    """Vorschaubild aus der Arbeitskopie (für lokale Dateien und Live-Clips ohne Plattform-Thumbnail)."""
+    import subprocess
+
+    from ..system.binaries import NO_WINDOW, ffmpeg_path
+
+    p = _get(s, Project, pid)
+    thumb = project_dir(pid) / "thumb.jpg"
+    if not thumb.exists():
+        src = proxy_path(p)
+        if not p.has_proxy or not src.exists():
+            raise ClipError(ErrorCode.NOT_FOUND, "Noch kein Vorschaubild.")
+        subprocess.run([ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{max(0.0, p.duration * 0.1):.2f}",
+                        "-i", str(src), "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "4", str(thumb)],
+                       capture_output=True, creationflags=NO_WINDOW, check=False)
+        if not thumb.exists():
+            raise ClipError(ErrorCode.NOT_FOUND, "Vorschaubild konnte nicht erzeugt werden.")
+    return FileResponse(thumb, media_type="image/jpeg")
+
+
 @router.get("/projects/{pid}/audio")
 def project_audio(pid: str):
     return _json_file(project_dir(pid) / "audio.json")

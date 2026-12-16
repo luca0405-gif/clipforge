@@ -1,0 +1,109 @@
+export type ApiErrorBody = { code: string; message: string; hint?: string; detail?: string };
+
+export type Project = {
+  id: string;
+  url: string;
+  platform: "youtube" | "twitch" | "local";
+  kind: string;
+  source_id: string;
+  title: string;
+  channel: string;
+  duration: number;
+  thumbnail: string;
+  width: number;
+  height: number;
+  fps: number;
+  status: "ingesting" | "ready" | "analyzing" | "analyzed" | "error";
+  error: ApiErrorBody | null;
+  meta: { chapters?: Chapter[]; heatmap?: unknown[]; start_hint?: number | null; max_height?: number };
+  has_proxy: boolean;
+  has_transcript: boolean;
+  has_analysis: boolean;
+  created_at: string;
+  clip_count?: number;
+};
+
+export type Chapter = { start: number; end: number; title: string };
+
+export type Rect = { x: number; y: number; w: number; h: number };
+
+export type ExportSettings = {
+  aspect: "9:16" | "1:1" | "16:9" | "4:5";
+  layout: "crop" | "track" | "blur" | "fit" | "split";
+  captions: "none" | "glass" | "karaoke" | "bold" | "clean";
+  glass_mode: "dark" | "light";
+  quality: "max" | "high" | "fast";
+  normalize: boolean;
+  focus_x: number;
+  focus_y: number;
+  content?: Rect | null;
+  facecam?: Rect | null;
+  facecam_ratio: number;
+  facecam_top: boolean;
+};
+
+export type Clip = {
+  id: string;
+  project_id: string;
+  title: string;
+  start: number;
+  end: number;
+  origin: "auto" | "manual";
+  score: number;
+  reasons: string[];
+  settings: Partial<ExportSettings>;
+};
+
+export type Export = {
+  id: string;
+  clip_id: string;
+  project_id: string;
+  project_title?: string;
+  job_id: string;
+  title: string;
+  status: "queued" | "running" | "done" | "error" | "cancelled";
+  path: string;
+  thumb_path: string;
+  srt_path: string;
+  aspect: string;
+  width: number;
+  height: number;
+  duration: number;
+  size_bytes: number;
+  settings: Record<string, unknown>;
+  error: ApiErrorBody | null;
+  created_at: string;
+};
+
+export type Job = {
+  id: string;
+  kind: "ingest" | "analyze" | "render";
+  project_id: string;
+  ref_id: string;
+  status: "queued" | "running" | "done" | "error" | "cancelled";
+  progress: number;
+  stage: string;
+  error: ApiErrorBody | null;
+  result: Record<string, unknown>;
+  created_at: string;
+};
+
+export type Segment = { start: number; end: number; text: string; words: { start: number; end: number; word: string }[] };
+export type Transcript = { language: string; model: string; segments: Segment[] };
+export type AudioData = { peaks: number[]; peaks_per_sec: number; loudness: number[] };
+export type Highlight = { start: number; end: number; peak: number; score: number; reasons: string[]; title: string };
+export type Analysis = {
+  score: number[];
+  signals: Record<string, number[]>;
+  scenes: number[];
+  highlights: Highlight[];
+  chapters: Chapter[];
+};
+
+export type BinaryStatus = { name: string; found: boolean; path: string; version: string; required: boolean; purpose: string; hint: string };
+export type SystemReport = { platform: string; python: string; binaries: BinaryStatus[]; encoders: string[]; cuda: boolean };
+export type Settings = Record<string, string | number>;
+export type LiveSession = {
+  id: string; url: string; platform: string; channel: string; buffer_minutes: number; running: boolean;
+  error: string; buffered_seconds: number; started_at: number; clips: string[];
+};

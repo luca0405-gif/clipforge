@@ -145,8 +145,25 @@ def pick_encoder() -> str:
     raise ClipError(ErrorCode.BINARY_MISSING, "Kein H.264-Encoder in ffmpeg gefunden.", INSTALL_HINTS["ffmpeg"])
 
 
+def register_cuda_dlls() -> None:
+    """Windows: DLL-Ordner der pip-Pakete nvidia-cublas/cudnn für CTranslate2 auffindbar machen."""
+    if not IS_WINDOWS:
+        return
+    import os
+    import sys
+    from pathlib import Path
+
+    base = Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"
+    for sub in ("cublas", "cudnn", "cuda_runtime"):
+        d = base / sub / "bin"
+        if d.is_dir():
+            os.add_dll_directory(str(d))
+            os.environ["PATH"] = str(d) + os.pathsep + os.environ.get("PATH", "")
+
+
 @functools.lru_cache(maxsize=1)
 def cuda_available() -> bool:
+    register_cuda_dlls()
     try:
         import ctranslate2
 
