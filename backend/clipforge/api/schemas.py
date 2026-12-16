@@ -30,11 +30,19 @@ class ClipCreate(BaseModel):
     settings: dict[str, Any] = Field(default_factory=dict)
 
 
+class PostText(BaseModel):
+    title: str = Field("", max_length=150)
+    description: str = Field("", max_length=5000)
+    hashtags: list[str] = Field(default_factory=list, max_length=30)
+    source: str = "manuell"
+
+
 class ClipUpdate(BaseModel):
     title: str | None = None
     start: float | None = Field(None, ge=0)
     end: float | None = Field(None, gt=0)
     settings: dict[str, Any] | None = None
+    post: PostText | None = None
 
 
 class Rect(BaseModel):
@@ -49,8 +57,15 @@ class ExportRequest(BaseModel):
     layout: Literal["fit", "blur", "crop", "track", "split"] = "crop"
     captions: Literal["none", "glass", "karaoke", "bold", "clean"] = "glass"
     glass_mode: Literal["dark", "light"] = "dark"
+    # Wort-für-Wort-Animation: reveal (erscheinen nacheinander), highlight (aktives Wort), group (ganze Zeile)
+    word_anim: Literal["reveal", "highlight", "group"] = "reveal"
     quality: Literal["max", "high", "fast"] | None = None
     normalize: bool = True
+    # "1080": 1080×1920 (TikTok/Reels/Shorts), "2160": 2160×3840 für YouTube Shorts (besserer VP9/AV1-Encode)
+    resolution: Literal["1080", "2160"] = "1080"
+    sharpen: bool = True
+    # auto = Einstellungen (Standard: GPU, falls vorhanden), gpu = NVENC/QSV/AMF erzwingen, cpu = x264
+    encoder_mode: Literal["auto", "gpu", "cpu"] = "auto"
     focus_x: float = Field(0.5, ge=0, le=1)
     focus_y: float = Field(0.5, ge=0, le=1)
     content: Rect | None = None
@@ -67,3 +82,23 @@ class LiveStart(BaseModel):
 class LiveClip(BaseModel):
     seconds: float = Field(60, ge=5, le=3600)
     title: str = ""
+
+
+class WatchCreate(BaseModel):
+    channel: str = Field(min_length=3, max_length=200)
+    auto_export: bool = True
+    top_n: int = Field(3, ge=1, le=20)
+    min_virality: float = Field(55, ge=0, le=100)
+    export_settings: dict[str, Any] = Field(default_factory=dict)
+
+
+class WatchUpdate(BaseModel):
+    enabled: bool | None = None
+    auto_export: bool | None = None
+    top_n: int | None = Field(None, ge=1, le=20)
+    min_virality: float | None = Field(None, ge=0, le=100)
+    export_settings: dict[str, Any] | None = None
+
+
+class PublishedAdd(BaseModel):
+    url: str = Field(min_length=8, max_length=500)

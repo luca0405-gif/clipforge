@@ -11,10 +11,16 @@ LAYOUTS = ("fit", "blur", "crop", "track", "split")
 SCALE_FLAGS = "lanczos+accurate_rnd+full_chroma_int"
 
 
-def output_size(aspect: str, src_w: int, src_h: int) -> tuple[int, int]:
-    """Ausgabeauflösung: Querformat in Quellauflösung (bis 4K), Hochformat 1080×1920, Quadrat 1080 bzw. 1440."""
+def output_size(aspect: str, src_w: int, src_h: int, uhd: bool = False) -> tuple[int, int]:
+    """Ausgabeauflösung: Querformat in Quellauflösung (bis 4K), Hochformat 1080×1920, Quadrat 1080 bzw. 1440.
+
+    uhd=True liefert Hoch-/Quadrat-/4:5-Formate in 2160er-Breite (YouTube Shorts: 4K-Uploads erhalten den
+    hochwertigeren VP9/AV1-Encode, auch bei Wiedergabe in 1080p).
+    """
     if aspect not in ASPECTS:
         raise ClipError(ErrorCode.INVALID_RANGE, f"Unbekanntes Seitenverhältnis {aspect}")
+    if uhd and aspect != "16:9":
+        return {"9:16": (2160, 3840), "4:5": (2160, 2700), "1:1": (2160, 2160)}[aspect]
     if aspect == "16:9":
         h = min(2160, max(360, src_h or 1080))
         h = 2160 if h > 1440 else 1440 if h > 1080 else 1080 if h > 720 else 720
@@ -219,37 +225,104 @@ def glass_chain(box: dict, pad: int, in_label: str, out_label: str, mask_in: str
 
 QUALITY = {
     # Maximal: x264 slow CRF 16 – bester Detailerhalt; Hardware-Encoder nur in high/fast (oder explizit gewählt)
-    "max": {"x264": ["-preset", "slow", "-crf", "16", "-profile:v", "high", "-tune", "film"],
-            "nvenc": ["-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", "16", "-b:v", "0", "-multipass", "fullres",
-                      "-spatial-aq", "1", "-temporal-aq", "1", "-bf", "3", "-profile:v", "high"],
-            "qsv": ["-preset", "veryslow", "-global_quality", "16", "-look_ahead", "1"],
+    # aq-mode=3 schützt dunkle Flächen (Gaming/Streams) vor Banding, psy-rd hält Kanten/Körnung
+    "max": {"x264": ["-preset", "slow", "-crf", "16", "-profile:v", "high", "-tune", "film",
+                     "-x264-params", "aq-mode=3:aq-strength=0.9:psy-rd=1.0,0.15:deblock=-1,-1:rc-lookahead=60"],
+            # NVENC Maximal: langsamstes Preset, Zwei-Pass in voller Auflösung, Lookahead, AQ, B-Frames als Referenz
+            "nvenc": ["-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", "17", "-b:v", "0", "-maxrate", "80M",
+                      "-bufsize", "160M", "-multipass", "fullres", "-rc-lookahead", "32", "-spatial-aq", "1",
+                      "-temporal-aq", "1", "-aq-strength", "8", "-b_ref_mode", "middle", "-profile:v", "high"],
+            "qsv": ["-preset", "veryslow", "-global_quality", "17", "-look_ahead_depth", "40", "-extbrc", "1"],
             "amf": ["-quality", "quality", "-rc", "cqp", "-qp_i", "16", "-qp_p", "18", "-qp_b", "20"],
-            "audio": ["-c:a", "aac", "-b:a", "320k", "-ar", "48000"], "prefer_hw": False},
+            "audio": ["-c:a", "aac", "-b:a", "384k", "-ar", "48000", "-ac", "2"]},
     "high": {"x264": ["-preset", "medium", "-crf", "18", "-profile:v", "high"],
              "nvenc": ["-preset", "p6", "-tune", "hq", "-rc", "vbr", "-cq", "19", "-b:v", "0", "-spatial-aq", "1"],
              "qsv": ["-preset", "slower", "-global_quality", "19"],
              "amf": ["-quality", "quality", "-rc", "cqp", "-qp_i", "18", "-qp_p", "20"],
-             "audio": ["-c:a", "aac", "-b:a", "256k", "-ar", "48000"], "prefer_hw": True},
+             "audio": ["-c:a", "aac", "-b:a", "256k", "-ar", "48000"]},
     "fast": {"x264": ["-preset", "veryfast", "-crf", "20"],
              "nvenc": ["-preset", "p4", "-rc", "vbr", "-cq", "21", "-b:v", "0"],
              "qsv": ["-preset", "fast", "-global_quality", "21"],
              "amf": ["-quality", "speed", "-rc", "cqp", "-qp_i", "21", "-qp_p", "23"],
-             "audio": ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"], "prefer_hw": True},
+             "audio": ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"]},
 }
 
 
-def encoder_args(quality: str, encoder: str) -> list[str]:
+def encoder_args(quality: str, encoder: str, fps: float = 30.0) -> list[str]:
+    """Upload-konforme Ausgabe nach YouTube-Empfehlung: H.264 High, 4:2:0, BT.709 (TV-Range), konstante Bildrate,
+    geschlossene GOP mit Keyframe alle 0,5 s, 2 B-Frames, AAC-LC 48 kHz Stereo, moov-Atom vorne."""
     q = QUALITY.get(quality, QUALITY["max"])
     fam = {"libx264": "x264", "h264_nvenc": "nvenc", "h264_qsv": "qsv", "h264_amf": "amf"}[encoder]
-    return ["-c:v", encoder, *q[fam], "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709",
-            "-colorspace", "bt709", *q["audio"], "-movflags", "+faststart"]
+    gop = max(1, round(fps / 2))
+    gop_args = ["-g", str(gop), "-bf", "2"]
+    if fam == "x264":
+        gop_args += ["-keyint_min", str(gop), "-sc_threshold", "0", "-flags", "+cgop"]
+    elif fam == "nvenc":
+        gop_args += ["-strict_gop", "1", "-no-scenecut", "1", "-forced-idr", "1"]
+    return ["-c:v", encoder, *q[fam], *gop_args, "-fps_mode", "cfr", "-pix_fmt", "yuv420p",
+            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+            *q["audio"], "-movflags", "+faststart"]
 
 
-def audio_chain(src_label: str, out_label: str, duration: float, normalize: bool) -> str:
+def output_fps(src_fps: float) -> str:
+    """Quell-Bildrate beibehalten (inkl. 29,97/59,94), maximal 60 – alle drei Plattformen spielen 60 fps aus."""
+    f = src_fps or 30.0
+    if f > 60.5:
+        return "60"
+    for exact, ntsc in ((60, "60000/1001"), (30, "30000/1001"), (24, "24000/1001")):
+        if abs(f - exact * 1000 / 1001) < 0.02:
+            return ntsc
+    return f"{round(f, 3):g}"
+
+
+def upscale_factor(spec: LayoutSpec, src_w: int, src_h: int, ow: int, oh: int) -> float:
+    """Wie stark der Hauptinhalt vergrößert wird (1.0 = 1:1-Pixel)."""
+    c = Rect.of(spec.content)
+    cw, ch = (c.px(src_w, src_h)[:2]) if spec.content else (src_w, src_h)
+    if spec.layout in ("fit", "blur"):
+        return min(ow / max(1, cw), oh / max(1, ch))
+    if spec.layout == "split":
+        return ow / max(1, min(cw, ch * ow / max(1, oh * (1 - spec.facecam_ratio))))
+    return max(ow / max(1, cw), oh / max(1, ch))  # crop/track füllen das Bild
+
+
+def sharpen_filter(factor: float) -> str | None:
+    """Contrast Adaptive Sharpening nach Hochskalierung – gleicht Lanczos-Weichheit aus, ohne Halos."""
+    if factor <= 1.15:
+        return None
+    return f"cas=strength={min(0.6, 0.18 + 0.22 * (factor - 1.15)):.2f}"
+
+
+HDR_TRANSFERS = {"smpte2084", "arib-std-b67"}
+
+
+def tonemap_chain(in_label: str, out_label: str) -> str:
+    """HDR (PQ/HLG, BT.2020) → SDR BT.709 per Hable-Tonemapping, damit Farben nach dem Upload nicht ausgewaschen sind."""
+    return (f"{in_label}zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,"
+            f"zscale=t=bt709:m=bt709:r=tv,format=yuv420p10le{out_label}")
+
+
+LOUDNESS = "I=-14:TP=-1.0:LRA=11"  # Social-Media-Ziel (YouTube/TikTok/Instagram normalisieren auf ca. −14 LUFS)
+
+
+def audio_chain(src_label: str, out_label: str, duration: float, normalize: bool,
+                measured: dict | None = None, soxr: bool = True) -> str:
+    """Fades gegen Knackser + Lautheitsnormalisierung.
+
+    Mit Messwerten aus loudnorm-Pass 1 wird linear normalisiert (kein Pumpen, Dynamik bleibt erhalten);
+    ohne Messwerte dynamischer Single-Pass als Rückfall.
+    """
     fade_out = max(0.0, duration - 0.04)
-    chain = f"{src_label}aresample=48000,afade=t=in:d=0.03,afade=t=out:st={fade_out:.3f}:d=0.04"
+    rs = "aresample=48000:resampler=soxr:precision=28" if soxr else "aresample=48000"
+    chain = f"{src_label}{rs},afade=t=in:d=0.03,afade=t=out:st={fade_out:.3f}:d=0.04"
     if normalize:
-        chain += ",loudnorm=I=-14:TP=-1.0:LRA=11"  # Social-Media-Lautheit
+        if measured:
+            chain += (f",loudnorm={LOUDNESS}:measured_I={measured['input_i']}:measured_TP={measured['input_tp']}"
+                      f":measured_LRA={measured['input_lra']}:measured_thresh={measured['input_thresh']}"
+                      f":offset={measured['target_offset']}:linear=true")
+        else:
+            chain += f",loudnorm={LOUDNESS}"
+        chain += f",{rs}"  # loudnorm arbeitet intern mit 192 kHz
     return chain + out_label
 
 

@@ -15,7 +15,7 @@ from ..core.paths import export_dir, fonts_dir, project_dir
 from ..sources.media import check_disk, probe, run_ffmpeg
 from ..sources.url_parser import parse_source
 from ..sources.ytdlp import resolve_streams
-from ..system.binaries import NO_WINDOW, ffmpeg_path, pick_encoder
+from ..system.binaries import NO_WINDOW, available_filters, ffmpeg_path, pick_encoder
 from . import builder
 from .captions import STYLES, build_ass, build_srt, glass_box, group_words
 
@@ -36,12 +36,43 @@ def resolve_inputs(project: Project) -> dict:
     if project.platform == "local":
         info = probe(project.url)
         return {"inputs": [{"url": project.url, "headers": {}, "has_video": True, "has_audio": info["has_audio"],
-                            "local": True}], "width": info["width"], "height": info["height"], "fps": info["fps"]}
+                            "local": True}], "width": info["width"], "height": info["height"], "fps": info["fps"],
+                "hdr": info.get("color_transfer") in builder.HDR_TRANSFERS,
+                "bt601": info.get("color_space") in ("bt470bg", "smpte170m")}
     ref = parse_source(project.url)
     res = resolve_streams(ref, get_settings().export_max_height)
     if not res.get("width") or not res.get("height"):
         res["width"], res["height"] = project.width or 1920, project.height or 1080
     return res
+
+
+def _measure_loudness(inp: dict, start: float, duration: float, ctx: JobContext) -> dict | None:
+    """loudnorm Pass 1 nur über den Clipbereich (nur Audio, schnell). None bei Stille oder Fehler."""
+    args = [ffmpeg_path(), "-hide_banner", "-nostdin", "-nostats", "-loglevel", "info"]
+    if not inp.get("local"):
+        args += _http_args(inp.get("headers") or {})
+    args += ["-ss", f"{start:.3f}", "-i", inp["url"], "-t", f"{duration:.3f}", "-vn", "-sn",
+             "-af", f"loudnorm={builder.LOUDNESS}:print_format=json", "-f", "null", "-"]
+    ctx.check_cancel()
+    try:
+        proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+        ctx.track(proc)
+        _, err = proc.communicate(timeout=max(120, duration * 4))
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        return None
+    ctx.check_cancel()
+    i = err.rfind("{")
+    if proc.returncode != 0 or i < 0:
+        return None
+    try:
+        m = json.loads(err[i: err.rfind("}") + 1])
+        if float(m["input_i"]) < -70:  # (fast) stiller Clip: nichts zu normalisieren
+            return None
+        return m
+    except (ValueError, KeyError):
+        return None
 
 
 def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: float, end_p: float) -> list[dict]:
@@ -70,6 +101,11 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
     return res["segments"]
 
 
+def _fps_value(s: str) -> float:
+    n, _, d = s.partition("/")
+    return float(n) / float(d or 1)
+
+
 def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export) -> dict[str, Any]:
     settings: dict[str, Any] = export.settings
     s = get_settings()
@@ -83,7 +119,7 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
     src = resolve_inputs(project)
     sw, sh = int(src["width"]), int(src["height"])
     aspect = settings.get("aspect", "9:16")
-    ow, oh = builder.output_size(aspect, sw, sh)
+    ow, oh = builder.output_size(aspect, sw, sh, uhd=str(settings.get("resolution", "")) == "2160")
     if aspect == "16:9" and settings.get("layout") in (None, "crop", "track") and abs(sw / sh - 16 / 9) < 0.02:
         settings = {**settings, "layout": "fit"}
     spec = builder.describe(settings)
@@ -108,7 +144,8 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
         if groups:
             gbox = glass_box(groups, style, ow, oh)
             (work / "captions.ass").write_text(
-                build_ass(groups, style, ow, oh, settings.get("glass_mode", "dark"), gbox), encoding="utf-8")
+                build_ass(groups, style, ow, oh, settings.get("glass_mode", "dark"), gbox,
+                          settings.get("word_anim", "reveal")), encoding="utf-8")
             srt = work / "captions.srt"
             srt.write_text(build_srt(groups), encoding="utf-8")
             export.srt_path = str(srt)
@@ -132,10 +169,23 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
     n_inputs = len(src["inputs"])
 
     graph = []
-    vchain, cmds = builder.video_chain(spec, sw, sh, ow, oh, f"[{v_idx}:v]", "[v_lay]")
+    filters = available_filters()
+    vin = f"[{v_idx}:v]"
+    if src.get("hdr"):
+        if "zscale" not in filters:
+            raise ClipError(ErrorCode.RENDER_FAILED, "Die Quelle ist HDR, dein ffmpeg kann aber kein Tonemapping (zscale).",
+                            "Einen ffmpeg-Build mit libzimg installieren, z. B. winget install Gyan.FFmpeg.")
+        graph.append(builder.tonemap_chain(vin, "[v_sdr]"))
+        vin = "[v_sdr]"
+    vchain, cmds = builder.video_chain(spec, sw, sh, ow, oh, vin, "[v_lay0]")
     if cmds:
         (work / "track.cmd").write_text(cmds, encoding="utf-8")
     graph.append(vchain)
+    # Hochskalierte Inhalte (z. B. 1080p-Ausschnitt → 1080×1920) dezent nachschärfen, vor Glas und Schrift
+    sharpen = builder.sharpen_filter(builder.upscale_factor(spec, sw, sh, ow, oh)) if "cas" in filters else None
+    if settings.get("sharpen", True) is False:
+        sharpen = None
+    graph.append(f"[v_lay0]{sharpen or 'null'}[v_lay]")
     last = "[v_lay]"
     box = glass_box(groups, style, ow, oh) if style else None
     if box:
@@ -145,26 +195,32 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
         graph.append(builder.glass_chain(box, meta["pad"], last, "[v_gl]", f"[{n_inputs}:v]", f"[{n_inputs + 1}:v]",
                                          f"[{n_inputs + 2}:v]", settings.get("glass_mode", "dark")))
         last = "[v_gl]"
-    fps = src.get("fps") or 30
+    fps = float(src.get("fps") or 30)
+    out_fps = builder.output_fps(fps)
     post = []
     if groups:
         post.append("subtitles=captions.ass:fontsdir=fonts")
-    if fps > 60.5:
-        post.append("fps=60")
+    post.append(f"fps={out_fps}")  # konstante Bildrate (Twitch-VODs sind teils variabel)
+    if src.get("bt601"):
+        post.append("scale=in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv")
     post.append("format=yuv420p")
     graph.append(f"{last}{','.join(post)}[vout]")
     if a_idx is not None:
-        graph.append(builder.audio_chain(f"[{a_idx}:a]", "[aout]", duration, bool(settings.get("normalize", True))))
+        normalize = bool(settings.get("normalize", True))
+        measured = None
+        if normalize:
+            ctx.progress(0.28, "Lautheit wird gemessen")
+            measured = _measure_loudness(src["inputs"][a_idx], clip.start, duration, ctx)
+        graph.append(builder.audio_chain(f"[{a_idx}:a]", "[aout]", duration, normalize, measured,
+                                         soxr="soxr" in filters))
 
     quality = settings.get("quality") or s.quality
-    encoder = pick_encoder()
-    if quality == "max" and s.encoder == "auto":
-        encoder = "libx264"  # bestes Ergebnis pro Bit; Hardware nur bei expliziter Wahl
+    encoder = pick_encoder(settings.get("encoder_mode", "auto"))
     out = work / "clip.mp4"
     args += ["-filter_complex", ";".join(graph), "-map", "[vout]"]
     if a_idx is not None:
         args += ["-map", "[aout]"]
-    args += ["-t", f"{duration:.3f}", *builder.encoder_args(quality, encoder), "-metadata", f"title={export.title}",
+    args += ["-t", f"{duration:.3f}", *builder.encoder_args(quality, encoder, _fps_value(out_fps)), "-metadata", f"title={export.title}",
              "out.tmp.mp4"]
     (work / "ffmpeg_args.json").write_text(json.dumps(args, indent=1), encoding="utf-8")
     ctx.progress(0.3, f"Rendering {ow}×{oh} ({encoder})")
@@ -180,4 +236,6 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
     info = probe(out)
     return {"path": str(out), "thumb_path": str(thumb) if thumb.exists() else "", "width": info["width"],
             "height": info["height"], "duration": info["duration"], "size_bytes": out.stat().st_size,
-            "encoder": encoder, "source_height": sh, "quality": quality}
+            "encoder": encoder, "source_height": sh, "quality": quality, "fps": info["fps"],
+            "loudness_pass": "2-pass" if (a_idx is not None and measured) else "1-pass" if a_idx is not None else "",
+            "sharpen": sharpen or "", "tonemapped": bool(src.get("hdr"))}

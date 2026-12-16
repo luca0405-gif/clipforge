@@ -16,9 +16,11 @@ from .api.routes import router
 from .core.config import get_settings
 from .core.errors import ClipError
 from .db.session import get_engine
+from .feedback.stats import stats_refresher
 from .jobs.handlers import register_all
 from .jobs.manager import manager
 from .live.recorder import live_manager
+from .live.watcher import watcher
 
 log = logging.getLogger("clipforge")
 
@@ -40,7 +42,12 @@ async def lifespan(app: FastAPI):
     if not manager.handlers:
         register_all(manager)
     await manager.start()
+    if not os.environ.get("CLIPFORGE_NO_BACKGROUND"):
+        watcher.start()
+        stats_refresher.start()
     yield
+    await watcher.stop()
+    await stats_refresher.stop()
     await manager.stop()
     live_manager.stop_all()
 

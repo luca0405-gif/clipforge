@@ -131,15 +131,54 @@ def available_encoders() -> list[str]:
     return usable
 
 
-def pick_encoder() -> str:
-    pref = get_settings().encoder
+@functools.lru_cache(maxsize=1)
+def available_filters() -> frozenset[str]:
+    """Funktionstest optionaler Filter/Bibliotheken (soxr, zscale, cas), die nicht jeder ffmpeg-Build enthält."""
+    tests = {
+        "soxr": ["-f", "lavfi", "-i", "anullsrc=r=44100", "-t", "0.05", "-af", "aresample=48000:resampler=soxr"],
+        "zscale": ["-f", "lavfi", "-i", "color=c=gray:s=64x64:d=0.04", "-vf", "zscale=t=linear,format=gbrpf32le"],
+        "cas": ["-f", "lavfi", "-i", "color=c=gray:s=64x64:d=0.04", "-vf", "cas=strength=0.3"],
+    }
+    ok = set()
+    try:
+        ff = ffmpeg_path()
+    except ClipError:
+        return frozenset()
+    for name, args in tests.items():
+        r = subprocess.run([ff, "-hide_banner", "-loglevel", "error", *args, "-f", "null", "-"],
+                           capture_output=True, timeout=20, creationflags=NO_WINDOW)
+        if r.returncode == 0:
+            ok.add(name)
+    return frozenset(ok)
+
+
+HW_ENCODERS = ("h264_nvenc", "h264_qsv", "h264_amf")
+
+
+def pick_encoder(mode: str = "auto") -> str:
+    """mode: auto (Einstellungen, sonst GPU vor CPU), gpu (Hardware erzwingen), cpu (libx264)."""
+    s = get_settings()
+    pref = s.encoder
     encs = available_encoders()
+    if mode == "cpu":
+        if "libx264" in encs:
+            return "libx264"
+        raise ClipError(ErrorCode.BINARY_MISSING, "libx264 ist in diesem ffmpeg-Build nicht enthalten.",
+                        INSTALL_HINTS["ffmpeg"])
+    if mode == "gpu":
+        for enc in HW_ENCODERS:
+            if enc in encs:
+                return enc
+        raise ClipError(ErrorCode.BINARY_MISSING, "Kein GPU-Encoder verfügbar (NVENC/QSV/AMF).",
+                        "Grafiktreiber aktualisieren; NVENC braucht eine NVIDIA-GPU ab GTX 10xx und Treiber ≥ 570. "
+                        "Sonst Encoder „CPU“ wählen.")
     if pref != "auto":
         if pref in encs:
             return pref
         raise ClipError(ErrorCode.BINARY_MISSING, f"Encoder {pref} ist nicht verfügbar.",
                         f"Verfügbar: {', '.join(encs) or 'keiner'}. In den Einstellungen auf 'auto' stellen.")
-    for enc in ("h264_nvenc", "h264_qsv", "h264_amf", "libx264"):
+    order = (*HW_ENCODERS, "libx264") if s.prefer_gpu else ("libx264", *HW_ENCODERS)
+    for enc in order:
         if enc in encs:
             return enc
     raise ClipError(ErrorCode.BINARY_MISSING, "Kein H.264-Encoder in ffmpeg gefunden.", INSTALL_HINTS["ffmpeg"])

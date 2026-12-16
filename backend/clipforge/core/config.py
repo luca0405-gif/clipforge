@@ -36,6 +36,14 @@ class Settings(BaseSettings):
 
     # Render
     encoder: Literal["auto", "libx264", "h264_nvenc", "h264_qsv", "h264_amf"] = "auto"
+    # Auto-Watch: Prüfintervall der Twitch-Kanäle in Sekunden; Score-Feedback: Aufrufe alle n Stunden abrufen
+    watch_interval: int = 120
+    stats_interval_hours: int = 6
+    # Upload-Texte: auto = Claude, wenn ANTHROPIC_API_KEY/ant-Login vorhanden, sonst lokal
+    ai_metadata: Literal["auto", "claude", "local"] = "auto"
+    anthropic_api_key: str = ""
+    # auto: Grafikkarte (NVENC/QSV/AMF) nutzen, wenn vorhanden – auch im Preset „Maximal“
+    prefer_gpu: bool = True
     max_parallel_renders: int = 1
     max_parallel_downloads: int = 2
     quality: Literal["max", "high", "fast"] = "max"  # Standard-Qualitätspreset für Exporte
@@ -67,7 +75,7 @@ class Settings(BaseSettings):
     # Vom Nutzer in der UI änderbare Felder
     EDITABLE: ClassVar[tuple[str, ...]] = (
         "proxy_height", "export_max_height", "cookies_file", "cookies_from_browser", "whisper_model",
-        "whisper_language", "whisper_device", "encoder", "quality", "ffmpeg_path", "ffprobe_path", "twitch_downloader_path",
+        "whisper_language", "whisper_device", "encoder", "prefer_gpu", "ai_metadata", "anthropic_api_key", "watch_interval", "stats_interval_hours", "quality", "ffmpeg_path", "ffprobe_path", "twitch_downloader_path",
     )
 
     def editable_dict(self) -> dict:

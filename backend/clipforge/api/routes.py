@@ -12,14 +12,18 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlmodel import Session, col, select
 
 from ..analysis.faces import suggest_facecam, track_faces
+from ..analysis.virality import ProjectSignals
 from ..core.config import get_settings
 from ..core.errors import ClipError, ErrorCode
 from ..core.paths import project_dir
-from ..db.models import Clip, Export, Job, Project
-from ..db.session import get_session
+from ..db.models import Clip, Export, Job, Project, Watch
+from ..db.session import get_session, session_scope
+from ..feedback import stats as feedback
 from ..jobs.handlers import proxy_path
 from ..jobs.manager import manager
+from ..live import watcher as watch_mod
 from ..live.recorder import live_manager
+from ..publish.metadata import generate_post
 from ..render.captions import STYLES
 from ..sources.media import probe
 from ..sources.url_parser import parse_source
@@ -48,18 +52,31 @@ async def system() -> dict:
     return await asyncio.to_thread(system_report)
 
 
+SECRET_KEYS = ("anthropic_api_key", "youtube_api_key")
+MASK = "••••"
+
+
+def _public_settings() -> dict:
+    d = get_settings().editable_dict()
+    for k in SECRET_KEYS:
+        if d.get(k):
+            d[k] = MASK + d[k][-4:]  # Schlüssel verlassen den Server nie im Klartext
+    return d
+
+
 @router.get("/settings")
 def get_settings_api() -> dict:
-    return get_settings().editable_dict()
+    return _public_settings()
 
 
 @router.put("/settings")
 def put_settings(values: dict) -> dict:
+    values = {k: v for k, v in values.items() if not (k in SECRET_KEYS and str(v).startswith(MASK))}
     try:
         get_settings().apply(values)
     except ValueError as e:
         raise ClipError(ErrorCode.INVALID_RANGE, "Ungültige Einstellung.", detail=str(e)) from e
-    return get_settings().editable_dict()
+    return _public_settings()
 
 
 @router.get("/caption-styles")
@@ -191,8 +208,37 @@ def detect_facecam(pid: str, body: dict, s: Session = Depends(get_session)) -> d
 
 # -------------------------------------------------------------------------------------------------- Clips
 @router.get("/projects/{pid}/clips")
-def list_clips(pid: str, s: Session = Depends(get_session)) -> list[Clip]:
-    return list(s.exec(select(Clip).where(Clip.project_id == pid).order_by(col(Clip.start))).all())
+def list_clips(pid: str, sort: str = "virality", s: Session = Depends(get_session)) -> list[Clip]:
+    order = [col(Clip.virality).desc(), col(Clip.start)] if sort == "virality" else [col(Clip.start)]
+    return list(s.exec(select(Clip).where(Clip.project_id == pid).order_by(*order)).all())
+
+
+def _rate(c: Clip) -> None:
+    """Viralitäts-Score aus den gespeicherten Projektsignalen neu berechnen."""
+    r = ProjectSignals(project_dir(c.project_id)).score(c.start, c.end)
+    c.virality, c.virality_info = r["score"], r
+
+
+def _sync_exports(s: Session, c: Clip) -> None:
+    """Exporte übernehmen den neuen Score, solange der Clipbereich seit dem Export unverändert ist."""
+    for e in s.exec(select(Export).where(Export.clip_id == c.id)).all():
+        if e.settings.get("range") == [c.start, c.end]:
+            e.virality, e.virality_info = c.virality, c.virality_info
+            s.add(e)
+
+
+@router.post("/projects/{pid}/rescore")
+def rescore_project(pid: str, s: Session = Depends(get_session)) -> list[Clip]:
+    _get(s, Project, pid)
+    sig = ProjectSignals(project_dir(pid))
+    clips = s.exec(select(Clip).where(Clip.project_id == pid)).all()
+    for c in clips:
+        r = sig.score(c.start, c.end)
+        c.virality, c.virality_info = r["score"], r
+        s.add(c)
+        _sync_exports(s, c)
+    s.commit()
+    return sorted(clips, key=lambda c: -c.virality)
 
 
 def _check_range(p: Project, start: float, end: float) -> None:
@@ -209,6 +255,7 @@ def create_clip(pid: str, body: schemas.ClipCreate, s: Session = Depends(get_ses
     p = _get(s, Project, pid)
     _check_range(p, body.start, body.end)
     c = Clip(project_id=pid, title=body.title, start=body.start, end=body.end, settings=body.settings)
+    _rate(c)
     s.add(c)
     s.commit()
     s.refresh(c)
@@ -226,7 +273,24 @@ def update_clip(cid: str, body: schemas.ClipUpdate, s: Session = Depends(get_ses
         setattr(c, k, v)
     if c.origin == "auto" and ("start" in data or "end" in data):
         c.origin = "manual"  # angepasste Vorschläge bleiben bei erneuter Analyse erhalten
+    if "start" in data or "end" in data:
+        _rate(c)
     c.updated_at = datetime.now(UTC)
+    s.add(c)
+    s.commit()
+    s.refresh(c)
+    return c
+
+
+@router.post("/clips/{cid}/post")
+def generate_clip_post(cid: str, ai: bool = True, s: Session = Depends(get_session)) -> Clip:
+    """Titel, Beschreibung und Hashtags (neu) erzeugen."""
+    c = _get(s, Clip, cid)
+    p = _get(s, Project, c.project_id)
+    tfile = project_dir(p.id) / "transcript.json"
+    segments = json.loads(tfile.read_text(encoding="utf-8"))["segments"] if tfile.exists() else None
+    c.post = generate_post(p.model_dump(mode="json"), {"start": c.start, "end": c.end, "title": c.title}, segments,
+                           c.virality_info, allow_ai=ai)
     s.add(c)
     s.commit()
     s.refresh(c)
@@ -247,9 +311,11 @@ def export_clip(cid: str, body: schemas.ExportRequest, s: Session = Depends(get_
         raise ClipError(ErrorCode.INVALID_RANGE, "Für das Facecam-Layout bitte den Facecam-Bereich markieren.")
     settings = body.model_dump(mode="json")
     settings["quality"] = body.quality or get_settings().quality
+    settings["range"] = [c.start, c.end]
     c.settings = settings
     s.add(c)
-    ex = Export(clip_id=c.id, project_id=p.id, title=c.title, aspect=body.aspect, settings=settings)
+    ex = Export(clip_id=c.id, project_id=p.id, title=c.title, aspect=body.aspect, settings=settings,
+                virality=c.virality, virality_info=c.virality_info)
     s.add(ex)
     s.commit()
     s.refresh(ex)
@@ -263,8 +329,10 @@ def export_clip(cid: str, body: schemas.ExportRequest, s: Session = Depends(get_
 
 # ------------------------------------------------------------------------------------------------ Exporte
 @router.get("/exports")
-def list_exports(project_id: str | None = None, s: Session = Depends(get_session)) -> list[dict]:
-    q = select(Export).order_by(col(Export.created_at).desc())
+def list_exports(project_id: str | None = None, sort: str = "virality",
+                 s: Session = Depends(get_session)) -> list[dict]:
+    q = (select(Export).order_by(col(Export.virality).desc(), col(Export.created_at).desc()) if sort == "virality"
+         else select(Export).order_by(col(Export.created_at).desc()))
     if project_id:
         q = q.where(Export.project_id == project_id)
     exports = s.exec(q).all()
@@ -383,3 +451,119 @@ async def ws(websocket: WebSocket) -> None:
         pass
     finally:
         manager.unsubscribe(q)
+
+
+# ------------------------------------------------------------------------------------------------ Auto-Watch
+@router.get("/watches")
+def list_watches(s: Session = Depends(get_session)) -> list[Watch]:
+    return list(s.exec(select(Watch).order_by(col(Watch.created_at))).all())
+
+
+@router.post("/watches", status_code=201)
+def create_watch(body: schemas.WatchCreate, s: Session = Depends(get_session)) -> Watch:
+    ch = watch_mod.normalize_channel(body.channel)
+    if s.exec(select(Watch).where(Watch.channel == ch)).first():
+        raise ClipError(ErrorCode.CONFLICT, f"{ch} wird bereits beobachtet.")
+    if body.export_settings:
+        schemas.ExportRequest.model_validate(body.export_settings)
+    w = Watch(channel=ch, auto_export=body.auto_export, top_n=body.top_n, min_virality=body.min_virality,
+              export_settings=body.export_settings)
+    s.add(w)
+    s.commit()
+    s.refresh(w)
+    return w
+
+
+@router.patch("/watches/{wid}")
+def update_watch(wid: str, body: schemas.WatchUpdate, s: Session = Depends(get_session)) -> Watch:
+    w = _get(s, Watch, wid)
+    data = body.model_dump(exclude_none=True)
+    if data.get("export_settings"):
+        schemas.ExportRequest.model_validate(data["export_settings"])
+    for k, v in data.items():
+        setattr(w, k, v)
+    s.add(w)
+    s.commit()
+    s.refresh(w)
+    return w
+
+
+@router.delete("/watches/{wid}", status_code=204)
+def delete_watch(wid: str, s: Session = Depends(get_session)) -> None:
+    s.delete(_get(s, Watch, wid))
+    s.commit()
+
+
+@router.post("/watches/{wid}/check")
+async def check_watch(wid: str) -> Watch:
+    """Sofort prüfen (statt auf das nächste Intervall zu warten)."""
+    await asyncio.to_thread(watch_mod.poll_once, wid)
+    with session_scope() as s:
+        return _get(s, Watch, wid)
+
+
+@router.post("/watches/{wid}/process-latest")
+async def process_latest_vod(wid: str) -> dict:
+    """Das neueste VOD jetzt verarbeiten (z. B. direkt nach dem Hinzufügen eines Kanals)."""
+    with session_scope() as s:
+        w = Watch.model_validate(_get(s, Watch, wid).model_dump())
+    vod = await asyncio.to_thread(watch_mod.latest_vod, w.channel)
+    if not vod:
+        raise ClipError(ErrorCode.VIDEO_UNAVAILABLE, f"{w.channel} hat keine abrufbaren VODs.",
+                        "VODs müssen im Twitch-Kanal aktiviert und öffentlich sein.")
+    pid = watch_mod.start_vod_pipeline(w, vod)
+    with session_scope() as s:
+        ww = s.get(Watch, wid)
+        ww.last_vod_id, ww.last_project_id = vod["id"], pid
+        s.add(ww)
+        s.commit()
+    return {"project_id": pid, "vod": vod}
+
+
+# ------------------------------------------------------------------------------------------------ Score-Feedback
+@router.post("/exports/{eid}/published")
+async def add_published(eid: str, body: schemas.PublishedAdd) -> dict:
+    url = body.url.strip()
+    platform = feedback.detect_platform(url)
+    with session_scope() as s:
+        e = _get(s, Export, eid)
+        if any(p["url"] == url for p in e.published):
+            raise ClipError(ErrorCode.CONFLICT, "Dieser Link ist schon eingetragen.")
+        e.published = [*e.published, {"platform": platform, "url": url, "views": None}]
+        s.add(e)
+        s.commit()
+    res = await asyncio.to_thread(feedback.refresh_export, eid)
+    await asyncio.to_thread(feedback.calibrate)
+    return res
+
+
+@router.delete("/exports/{eid}/published")
+def remove_published(eid: str, url: str, s: Session = Depends(get_session)) -> Export:
+    e = _get(s, Export, eid)
+    e.published = [p for p in e.published if p["url"] != url]
+    s.add(e)
+    s.commit()
+    s.refresh(e)
+    return e
+
+
+@router.post("/exports/{eid}/stats")
+async def refresh_stats(eid: str) -> dict:
+    return await asyncio.to_thread(feedback.refresh_export, eid)
+
+
+@router.get("/feedback")
+def feedback_status() -> dict:
+    return feedback.calibration_status()
+
+
+@router.post("/feedback/calibrate")
+async def feedback_calibrate() -> dict:
+    await asyncio.to_thread(feedback.calibrate)
+    return feedback.calibration_status()
+
+
+@router.post("/feedback/refresh")
+async def feedback_refresh() -> dict:
+    n = await asyncio.to_thread(feedback.refresh_all)
+    return {**feedback.calibration_status(), "refreshed": n}

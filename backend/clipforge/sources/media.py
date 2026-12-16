@@ -39,6 +39,9 @@ def probe(path: Path | str) -> dict:
         "has_video": v is not None,
         "vcodec": v.get("codec_name") if v else None,
         "acodec": a.get("codec_name") if a else None,
+        "color_transfer": v.get("color_transfer") if v else None,
+        "color_space": v.get("color_space") if v else None,
+        "pix_fmt": v.get("pix_fmt") if v else None,
     }
 
 

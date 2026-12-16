@@ -30,10 +30,12 @@ def client(tmp_path, monkeypatch):
     from clipforge.db.session import reset_engine
 
     monkeypatch.setenv("CLIPFORGE_NO_BROWSER", "1")
-    reset_settings(Settings(data_dir=tmp_path / "data"))
+    monkeypatch.setenv("CLIPFORGE_NO_BACKGROUND", "1")
+    reset_settings(Settings(data_dir=tmp_path / "data", ai_metadata="local"))
     reset_engine()
     import clipforge.api.routes as routes
     import clipforge.jobs.manager as jm
+    import clipforge.live.watcher as watcher
     import clipforge.main as main
     from clipforge.jobs.manager import JobManager
 
@@ -41,6 +43,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(jm, "manager", fresh)
     monkeypatch.setattr(routes, "manager", fresh)
     monkeypatch.setattr(main, "manager", fresh)
+    monkeypatch.setattr(watcher, "manager", fresh)
     with TestClient(main.create_app()) as c:
         yield c
     reset_engine()

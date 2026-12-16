@@ -28,7 +28,28 @@ def get_engine() -> Engine:
         from . import models  # noqa: F401
 
         SQLModel.metadata.create_all(_engine)
+        _migrate(_engine)
     return _engine
+
+
+# Spalten, die nach v1 dazugekommen sind: (Tabelle, Spalte, SQL-Typ mit Default)
+_ADDED_COLUMNS = [
+    ("clip", "virality", "FLOAT NOT NULL DEFAULT 0"),
+    ("clip", "virality_info", "JSON DEFAULT '{}'"),
+    ("clip", "post", "JSON DEFAULT '{}'"),
+    ("export", "virality", "FLOAT NOT NULL DEFAULT 0"),
+    ("export", "virality_info", "JSON DEFAULT '{}'"),
+    ("export", "published", "JSON DEFAULT '[]'"),
+]
+
+
+def _migrate(engine: Engine) -> None:
+    """Ergänzt fehlende Spalten in bestehenden Datenbanken (SQLite ALTER TABLE ADD COLUMN)."""
+    with engine.begin() as conn:
+        for table, col, ddl in _ADDED_COLUMNS:
+            cols = {r[1] for r in conn.exec_driver_sql(f"PRAGMA table_info({table})")}
+            if cols and col not in cols:
+                conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
 
 def reset_engine() -> None:

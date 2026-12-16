@@ -50,6 +50,11 @@ class Clip(SQLModel, table=True):
     origin: str = "manual"  # manual | auto
     score: float = 0.0
     reasons: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    # Viralitäts-Score 0–100 mit Komponenten, Stärken und Schwächen (analysis/virality.py)
+    virality: float = Field(default=0.0, index=True)
+    virality_info: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    # Upload-Texte: {title, description, hashtags[], source}
+    post: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     # Exporteinstellungen, die zuletzt benutzt wurden
     settings: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=_now)
@@ -67,6 +72,10 @@ class Export(SQLModel, table=True):
     thumb_path: str = ""
     srt_path: str = ""
     aspect: str = "9:16"
+    virality: float = 0.0
+    virality_info: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    # Veröffentlichungen für Score-Feedback: [{platform, url, views, likes, comments, fetched_at, error}]
+    published: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     width: int = 0
     height: int = 0
     duration: float = 0.0
@@ -89,3 +98,23 @@ class Job(SQLModel, table=True):
     error: dict | None = Field(default=None, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=_now)
     updated_at: datetime = Field(default_factory=_now)
+
+
+class Watch(SQLModel, table=True):
+    """Auto-Watch: Twitch-Kanal beobachten; nach Stream-Ende VOD analysieren und beste Clips exportieren."""
+    id: str = Field(default_factory=_id, primary_key=True)
+    channel: str = Field(index=True)  # Twitch-Login, klein geschrieben
+    enabled: bool = True
+    auto_export: bool = True
+    top_n: int = 3
+    min_virality: float = 55.0
+    export_settings: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    status: str = "idle"  # idle | live | waiting_vod | processing | error
+    is_live: bool = False
+    live_title: str = ""
+    live_started_at: datetime | None = None
+    last_checked_at: datetime | None = None
+    last_vod_id: str = ""
+    last_project_id: str = ""
+    error: str = ""
+    created_at: datetime = Field(default_factory=_now)

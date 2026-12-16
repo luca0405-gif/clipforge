@@ -8,18 +8,20 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from sqlmodel import select
+from sqlmodel import col, select
 
 from ..analysis import signals as sig
 from ..analysis.audio import analyze_audio
 from ..analysis.scenes import detect_scenes
 from ..analysis.scorer import find_highlights
 from ..analysis.transcript import transcribe
+from ..analysis.virality import ProjectSignals
 from ..core.config import get_settings
 from ..core.errors import ClipError, ErrorCode
 from ..core.paths import project_dir
 from ..db.models import Clip, Export, Project
 from ..db.session import session_scope
+from ..publish.metadata import generate_post
 from ..render.pipeline import render_export
 from ..sources import ytdlp
 from ..sources.media import check_disk, probe, run_ffmpeg
@@ -196,12 +198,69 @@ def analyze(ctx: JobContext) -> dict:
             for i, h in enumerate(highlights, 1):
                 s.add(Clip(project_id=project.id, title=h.title or f"Highlight {i}", start=h.start, end=h.end,
                            origin="auto", score=h.score, reasons=h.reasons))
+            s.flush()
+            # Alle Clips (auch manuelle) mit den neuen Signalen nach Viralität bewerten
+            vsig = ProjectSignals(pdir)
+            for c in s.exec(select(Clip).where(Clip.project_id == project.id)).all():
+                r = vsig.score(c.start, c.end)
+                c.virality, c.virality_info = r["score"], r
+                s.add(c)
+                for e in s.exec(select(Export).where(Export.clip_id == c.id)).all():
+                    if e.settings.get("range") == [c.start, c.end]:
+                        e.virality, e.virality_info = c.virality, c.virality_info
+                        s.add(e)
             s.commit()
+            pending = [(c.id, c.start, c.end, c.title, c.virality_info)
+                       for c in s.exec(select(Clip).where(Clip.project_id == project.id)).all() if not c.post]
+        # Upload-Texte (Titel, Beschreibung, Hashtags) für neue Clips
+        pdict = project.model_dump(mode="json")
+        for i, (cid, start, end, title, vinfo) in enumerate(pending):
+            ctx.progress(0.95 + 0.05 * i / max(1, len(pending)), "Titel und Hashtags werden geschrieben")
+            ctx.check_cancel()
+            post = generate_post(pdict, {"start": start, "end": end, "title": title}, segments or None, vinfo)
+            with session_scope() as s:
+                c = s.get(Clip, cid)
+                if c:
+                    c.post = post
+                    s.add(c)
+                    s.commit()
         _save_project(project.id, status="analyzed", has_analysis=True)
+        if opts.get("auto_export"):
+            ctx.progress(0.99, "Beste Clips werden exportiert")
+            auto_export(ctx, project.id, opts["auto_export"])
     except BaseException:
         _save_project(project.id, status="ready")
         raise
     return {"highlights": len(highlights)}
+
+
+def auto_export(ctx: JobContext, project_id: str, cfg: dict) -> list[str]:
+    """Die viralsten Clips (≥ min_virality, höchstens top_n) mit den gespeicherten Einstellungen rendern."""
+    from ..api.schemas import ExportRequest
+
+    req = ExportRequest.model_validate(cfg.get("settings") or {})
+    if req.layout == "split" and not req.facecam:
+        req = req.model_copy(update={"layout": "track"})
+    ids = []
+    with session_scope() as s:
+        clips = s.exec(select(Clip).where(Clip.project_id == project_id)
+                       .order_by(col(Clip.virality).desc())).all()
+        chosen = [c for c in clips if c.virality >= float(cfg.get("min_virality", 0))][: int(cfg.get("top_n", 3))]
+        for c in chosen:
+            settings = req.model_dump(mode="json")
+            settings["quality"] = req.quality or get_settings().quality
+            settings["range"] = [c.start, c.end]
+            title = (c.post or {}).get("title") or c.title
+            ex = Export(clip_id=c.id, project_id=project_id, title=title, aspect=req.aspect, settings=settings,
+                        virality=c.virality, virality_info=c.virality_info)
+            s.add(ex)
+            s.commit()
+            s.refresh(ex)
+            ex.job_id = ctx.submit("render", {}, ref_id=ex.id)
+            s.add(ex)
+            s.commit()
+            ids.append(ex.id)
+    return ids
 
 
 # ---------------------------------------------------------------------------------------------- render
@@ -235,7 +294,8 @@ def render(ctx: JobContext) -> dict:
             setattr(ex, k, result[k])
         ex.srt_path = export.srt_path
         ex.status = "done"
-        ex.settings = {**ex.settings, "encoder": result["encoder"], "source_height": result["source_height"]}
+        ex.settings = {**ex.settings, "encoder": result["encoder"], "source_height": result["source_height"],
+                       **{k: result[k] for k in ("fps", "loudness_pass", "sharpen", "tonemapped")}}
         s.add(ex)
         s.commit()
     return result

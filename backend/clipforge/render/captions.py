@@ -86,8 +86,17 @@ def _esc(text: str) -> str:
     return text.replace("\\", "\\\\").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
+# Wort-Einsprung: aus 78 % auf 108 % (schnell), dann auf 100 % zurückfedern; Alpha blendet parallel ein
+SPRING = r"\alpha&HFF&\fscx78\fscy78\t(0,70,\alpha&H00&)\t(0,120,0.55,\fscx108\fscy108)\t(120,230,1.6,\fscx100\fscy100)"
+ANIMATIONS = ("reveal", "highlight", "group")
+
+
 def build_ass(groups: list[dict], style: CaptionStyle, width: int, height: int, glass_mode: str = "dark",
-              box: dict | None = None) -> str:
+              box: dict | None = None, animation: str = "reveal") -> str:
+    """animation: reveal = Wörter erscheinen nacheinander und federn ein; highlight = Gruppe sichtbar, aktives Wort
+    hervorgehoben + Spring; group = ganze Gruppe blendet weich ein."""
+    if animation not in ANIMATIONS:
+        animation = "reveal"
     if style.glass and glass_mode == "light":
         from dataclasses import replace
 
@@ -115,16 +124,16 @@ Style: Cap,{style.font},{size},{style.primary},{style.highlight},{style.outline_
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = []
+    pos = rf"\an5\pos({box['x'] + box['w'] // 2},{box['y'] + box['h'] // 2})" if box else ""
     for g in groups:
         words = [_esc(w["word"].upper() if style.uppercase else w["word"]) for w in g["words"]]
-        if style.highlight == style.primary and not style.pop:
-            # Ganze Gruppe, sanftes Ein-/Ausblenden + minimales Hochgleiten (Apple-artige Bewegung)
-            text = " ".join(words)
-            pos = rf"\an5\pos({box['x'] + box['w'] // 2},{box['y'] + box['h'] // 2})" if box else ""
+        if animation == "group":
+            # Ganze Gruppe, sanftes Ein-/Ausblenden + minimales Aufziehen (Apple-artige Bewegung)
             anim = rf"{{{pos}\fad(120,90)\fscx96\fscy96\t(0,180,0.6,\fscx100\fscy100)}}"
-            lines.append(f"Dialogue: 0,{_ts(g['start'])},{_ts(g['end'])},Cap,,0,0,0,,{anim}{text}")
+            lines.append(f"Dialogue: 0,{_ts(g['start'])},{_ts(g['end'])},Cap,,0,0,0,,{anim}{' '.join(words)}")
             continue
-        # Pro Wort ein Event, aktives Wort hervorgehoben
+        # Pro Wort ein Event: aktives Wort federt ein (Spring mit leichtem Überschwingen)
+        hi = style.highlight if style.highlight != style.primary or animation == "reveal" else style.primary
         for i, w in enumerate(g["words"]):
             s = w["start"] if i else g["start"]
             e = g["words"][i + 1]["start"] if i + 1 < len(g["words"]) else g["end"]
@@ -132,13 +141,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 continue
             parts = []
             for j, word in enumerate(words):
-                if j == i:
-                    pop = r"\fscx112\fscy112\t(0,90,\fscx100\fscy100)" if style.pop else ""
-                    parts.append(rf"{{\c{_bgr(style.highlight)}{pop}}}{word}{{\c{_bgr(style.primary)}}}")
+                if j < i:
+                    parts.append(word)
+                elif j == i:
+                    parts.append(rf"{{\c{_bgr(hi)}{SPRING}}}{word}{{\c{_bgr(style.primary)}\alpha&H00&\fscx100\fscy100}}")
+                elif animation == "reveal":
+                    parts.append(rf"{{\alpha&HFF&}}{word}{{\alpha&H00&}}")  # Platz bleibt reserviert: kein Springen
                 else:
                     parts.append(word)
-            fade = r"{\fad(80,0)}" if i == 0 else ""
-            lines.append(f"Dialogue: 0,{_ts(s)},{_ts(e)},Cap,,0,0,0,,{fade}{' '.join(parts)}")
+            fade = r"\fad(80,0)" if i == 0 else ""
+            lines.append(f"Dialogue: 0,{_ts(s)},{_ts(e)},Cap,,0,0,0,,{{{pos}{fade}}}{' '.join(parts)}")
     return header + "\n".join(lines) + "\n"
 
 

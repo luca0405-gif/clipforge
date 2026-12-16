@@ -127,6 +127,8 @@ def summarize(info: dict) -> dict:
         "height": info.get("height") or 0,
         "fps": info.get("fps") or 0,
         "max_height": max((f.get("height") or 0 for f in info.get("formats") or []), default=0),
+        "tags": [str(x) for x in (info.get("tags") or [])][:20],
+        "categories": [str(x) for x in (info.get("categories") or [])][:5],
     }
 
 
@@ -183,11 +185,14 @@ def resolve_streams(ref: SourceRef, max_height: int) -> dict:
 
     Der Export liest daraus nur den benötigten Abschnitt direkt mit ffmpeg (framegenau, ein einziger Encode).
     """
-    fmt = (f"bv*[height<={max_height}]+ba/b[height<={max_height}]/bv*+ba/b")
+    h = max_height
+    # SDR-Spur bevorzugen: HDR (PQ/HLG) müsste für Social-Media-Uploads ohnehin auf BT.709 getonemappt werden
+    fmt = (f"bv*[height<={h}][dynamic_range=SDR]+ba/"
+           f"bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b")
     info = extract_info(ref, extra={
         "format": fmt,
-        # Höchste Auflösung, dann höchste FPS, dann höchste Bitrate – Codec egal, da neu encodiert wird
-        "format_sort": [f"res:{max_height}", "fps", "tbr", "asr"],
+        # Höchste Auflösung, dann höchste FPS, dann höchste Bitrate (Video und Audio) – Codec egal, da neu encodiert
+        "format_sort": [f"res:{h}", "fps", "tbr", "abr", "asr"],
     })
     req = info.get("requested_formats") or [info]
     inputs = []
@@ -202,8 +207,10 @@ def resolve_streams(ref: SourceRef, max_height: int) -> dict:
             "fps": f.get("fps"),
             "format_id": f.get("format_id"),
             "protocol": f.get("protocol"),
+            "dynamic_range": f.get("dynamic_range"),
         })
     v = next((i for i in inputs if i["has_video"]), None)
     return {"inputs": inputs, "height": v["height"] if v else None, "width": v["width"] if v else None,
             "fps": v["fps"] if v else None,
+            "hdr": bool(v and v.get("dynamic_range") not in (None, "SDR")),
             "format": "+".join(i["format_id"] or "?" for i in inputs)}
