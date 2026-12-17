@@ -81,6 +81,7 @@ export function App() {
         <main className="main">
           <header className="topbar glass refract">
             <h1>{title}</h1>
+            {import.meta.env.VITE_DEMO === "1" && <span className="demo-badge" title="Beispieldaten, nichts wird wirklich geladen oder gerendert">Demo</span>}
             <span className="spacer" />
             <ThemeSwitcher />
           </header>

@@ -1,3 +1,4 @@
+import { demoMedia } from "../demo/urls";
 import type {
   CaptionCatalog,
   CaptionOpts,
@@ -39,6 +40,8 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   return data as T;
 }
 
+const DEMO = import.meta.env.VITE_DEMO === "1";
+
 export const api = {
   system: () => req<SystemReport>("GET", "/system"),
   settings: () => req<Settings>("GET", "/settings"),
@@ -56,7 +59,7 @@ export const api = {
   analysis: (id: string) => req<Analysis>("GET", `/projects/${id}/analysis`),
   detectFacecam: (id: string, start: number, end: number) =>
     req<{ facecam: Rect | null; coverage: number; detector: string }>("POST", `/projects/${id}/facecam`, { start, end }),
-  mediaUrl: (id: string) => `/api/projects/${id}/media`,
+  mediaUrl: (id: string) => (DEMO ? demoMedia.media(id) : `/api/projects/${id}/media`),
 
   clips: (pid: string) => req<Clip[]>("GET", `/projects/${pid}/clips`),
   createClip: (pid: string, c: { title: string; start: number; end: number }) => req<Clip>("POST", `/projects/${pid}/clips`, c),
@@ -69,10 +72,11 @@ export const api = {
   exports: (projectId?: string) => req<Export[]>("GET", `/exports${projectId ? `?project_id=${projectId}` : ""}`),
   deleteExport: (id: string) => req<void>("DELETE", `/exports/${id}`),
   openFolder: (id: string) => req<{ folder: string }>("POST", `/exports/${id}/open-folder`),
-  exportFile: (id: string, download = false) => `/api/exports/${id}/file${download ? "?download=true" : ""}`,
-  exportThumb: (id: string) => `/api/exports/${id}/thumb`,
+  exportFile: (id: string, download = false) => (DEMO ? demoMedia.exportFile(id) : `/api/exports/${id}/file${download ? "?download=true" : ""}`),
+  exportThumb: (id: string) => (DEMO ? demoMedia.exportThumb(id) : `/api/exports/${id}/thumb`),
   captionStyles: () => req<CaptionCatalog>("GET", "/caption-styles"),
   captionPreview: (p: { style: string; opts?: CaptionOpts | null; anim?: string; glass?: string; aspect?: string; clip?: string | null; tile?: boolean }) => {
+    if (DEMO) return demoMedia.captionPreview(p);
     const q = new URLSearchParams({ style: p.style, anim: p.anim ?? "auto", glass: p.glass ?? "dark", aspect: p.aspect ?? "9:16" });
     const opts = Object.fromEntries(Object.entries(p.opts ?? {}).filter(([, v]) => v !== undefined && v !== null));
     if (Object.keys(opts).length) q.set("opts", JSON.stringify(opts));
@@ -80,7 +84,7 @@ export const api = {
     if (p.tile) q.set("tile", "true");
     return `/api/caption-preview?${q}`;
   },
-  exportSrt: (id: string) => `/api/exports/${id}/srt`,
+  exportSrt: (id: string) => (DEMO ? "#" : `/api/exports/${id}/srt`),
   addPublished: (id: string, url: string) => req<Export>("POST", `/exports/${id}/published`, { url }),
   removePublished: (id: string, url: string) => req<Export>("DELETE", `/exports/${id}/published?url=${encodeURIComponent(url)}`),
   refreshStats: (id: string) => req<Export>("POST", `/exports/${id}/stats`),

@@ -36,6 +36,15 @@ export function EditorPage() {
   const job = useJobs((s) => Object.values(s.jobs).find((j) => j.project_id === id && j.kind !== "render" && (j.status === "running" || j.status === "queued")));
 
   useEffect(() => () => useEditor.getState().reset(), [id]);
+  // Beim Öffnen den viralsten Clip vorauswählen, damit Upload und Export sofort nutzbar sind
+  const autoPicked = useRef<string | null>(null);
+  useEffect(() => {
+    const list = clips.data;
+    if (!list?.length || autoPicked.current === id || useEditor.getState().selectedId) return;
+    autoPicked.current = id;
+    const top = [...list].sort((a, b) => b.virality - a.virality)[0];
+    useEditor.setState({ selectedId: top.id, inPoint: top.start, outPoint: top.end });
+  }, [clips.data, id]);
 
   const selected = useMemo(() => clips.data?.find((c) => c.id === ed.selectedId) ?? null, [clips.data, ed.selectedId]);
 
