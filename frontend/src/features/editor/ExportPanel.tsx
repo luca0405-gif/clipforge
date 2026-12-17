@@ -9,6 +9,7 @@ import { api } from "../../lib/api";
 import { fmtBytes } from "../../lib/format";
 import { useJobs } from "../../lib/live";
 import type { Clip, ExportSettings, Project } from "../../lib/types";
+import { CaptionPanel } from "./CaptionPanel";
 import { useEditor } from "./store";
 
 const LAYOUTS: { id: ExportSettings["layout"]; label: string; icon: ReactNode; hint: string }[] = [
@@ -17,11 +18,6 @@ const LAYOUTS: { id: ExportSettings["layout"]; label: string; icon: ReactNode; h
   { id: "split", label: "Facecam", icon: <LayoutIcon kind="split" />, hint: "Facecam oben, Gameplay unten" },
   { id: "blur", label: "Blur", icon: <LayoutIcon kind="blur" />, hint: "Ganzes Bild, unscharfer Hintergrund" },
   { id: "fit", label: "Fit", icon: <LayoutIcon kind="fit" />, hint: "Ganzes Bild mit Balken" },
-];
-
-const CAPTIONS: { id: ExportSettings["captions"]; label: string }[] = [
-  { id: "glass", label: "Apple Glass" }, { id: "karaoke", label: "Karaoke" }, { id: "bold", label: "Bold Pop" },
-  { id: "clean", label: "Clean" }, { id: "none", label: "Keine" },
 ];
 
 function LayoutIcon({ kind }: { kind: string }) {
@@ -117,26 +113,7 @@ export function ExportPanel({ project, clip }: { project: Project; clip: Clip | 
         </AnimatePresence>
       </div>
 
-      <div className="opt-group">
-        <span className="eyebrow">Untertitel</span>
-        <div className="chips">
-          {CAPTIONS.map((c) => <button key={c.id} className="chip" aria-pressed={settings.captions === c.id} onClick={() => setSettings({ captions: c.id })}>{c.label}</button>)}
-        </div>
-        {settings.captions === "glass" && (
-          <Segmented block label="Glas-Variante" value={settings.glass_mode} onChange={(glass_mode) => setSettings({ glass_mode })}
-            options={[{ value: "dark", label: "Dunkles Glas" }, { value: "light", label: "Helles Glas" }]} />
-        )}
-        {settings.captions !== "none" && (
-          <>
-            <span className="label">Animation</span>
-            <Segmented block label="Wort-Animation" value={settings.word_anim} onChange={(word_anim) => setSettings({ word_anim })}
-              options={[{ value: "reveal", label: "Wort für Wort", title: "Wörter erscheinen beim Sprechen und federn ein" },
-                { value: "highlight", label: "Aktives Wort", title: "Ganze Zeile sichtbar, gesprochenes Wort springt hervor" },
-                { value: "group", label: "Zeile", title: "Ganze Zeile blendet weich ein" }]} />
-          </>
-        )}
-        {settings.captions !== "none" && !project.has_transcript && <span className="subtle" style={{ fontSize: "var(--text-2xs)" }}>Kein Projekt-Transkript: Der Clipbereich wird beim Export transkribiert.</span>}
-      </div>
+      <CaptionPanel project={project} clip={clip} />
 
       <div className="opt-group">
         <span className="eyebrow">Qualität</span>

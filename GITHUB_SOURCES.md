@@ -27,6 +27,7 @@ Lizenz und Wartung geprüft am **16.12.2026** (GitHub-API: Lizenz, letzter Push,
 | [pmndrs/zustand](https://github.com/pmndrs/zustand) | MIT | 14.12.2026 | Editor- und Darstellungs-State (persistiert) | npm | |
 | [remix-run/react-router](https://github.com/remix-run/react-router) | MIT | aktiv | Routing | npm | |
 | [lucide-icons/lucide](https://github.com/lucide-icons/lucide) | ISC | aktiv | Icons | npm | |
+| [google/fonts](https://github.com/google/fonts) | OFL-1.1 / Apache-2.0 | aktiv | Untertitel-Schriften Anton, Bebas Neue, Bangers, Poppins ExtraBold, DM Serif Display (OFL), Permanent Marker (Apache-2.0), im Backend gebündelt | Font-Dateien + Lizenztexte | freie Lizenzen erlauben das Einbetten in Videos |
 | [rsms/inter](https://github.com/rsms/inter) | OFL-1.1 | aktiv | UI-Schrift (`@fontsource-variable/inter`) und Untertitel-Schrift (Inter Display, im Backend gebündelt) | Font-Dateien | SF-Pro-ähnlich, frei, auf allen Systemen gleich |
 
 ## Übernommene Muster (kein Code kopiert)

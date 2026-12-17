@@ -1,4 +1,6 @@
 import type {
+  CaptionCatalog,
+  CaptionOpts,
   Analysis, ApiErrorBody, AudioData, Calibration, Clip, Export, ExportSettings, Job, LiveSession, PostText, Project,
   Rect, Settings, SystemReport, Transcript, Watch,
 } from "./types";
@@ -69,6 +71,15 @@ export const api = {
   openFolder: (id: string) => req<{ folder: string }>("POST", `/exports/${id}/open-folder`),
   exportFile: (id: string, download = false) => `/api/exports/${id}/file${download ? "?download=true" : ""}`,
   exportThumb: (id: string) => `/api/exports/${id}/thumb`,
+  captionStyles: () => req<CaptionCatalog>("GET", "/caption-styles"),
+  captionPreview: (p: { style: string; opts?: CaptionOpts | null; anim?: string; glass?: string; aspect?: string; clip?: string | null; tile?: boolean }) => {
+    const q = new URLSearchParams({ style: p.style, anim: p.anim ?? "auto", glass: p.glass ?? "dark", aspect: p.aspect ?? "9:16" });
+    const opts = Object.fromEntries(Object.entries(p.opts ?? {}).filter(([, v]) => v !== undefined && v !== null));
+    if (Object.keys(opts).length) q.set("opts", JSON.stringify(opts));
+    if (p.clip) q.set("clip", p.clip);
+    if (p.tile) q.set("tile", "true");
+    return `/api/caption-preview?${q}`;
+  },
   exportSrt: (id: string) => `/api/exports/${id}/srt`,
   addPublished: (id: string, url: string) => req<Export>("POST", `/exports/${id}/published`, { url }),
   removePublished: (id: string, url: string) => req<Export>("DELETE", `/exports/${id}/published?url=${encodeURIComponent(url)}`),

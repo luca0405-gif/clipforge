@@ -17,7 +17,7 @@ from ..sources.url_parser import parse_source
 from ..sources.ytdlp import resolve_streams
 from ..system.binaries import NO_WINDOW, available_filters, ffmpeg_path, pick_encoder
 from . import builder
-from .captions import STYLES, build_ass, build_srt, glass_box, group_words
+from .captions import build_ass, build_srt, glass_box, group_words, resolve_style
 
 if TYPE_CHECKING:
     from ..db.models import Clip, Export, Project
@@ -134,8 +134,7 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
         spec.track = tr["keyframes"]
 
     # Untertitel
-    cap_id = settings.get("captions")
-    style = STYLES.get(cap_id) if cap_id and cap_id != "none" else None
+    style = resolve_style(settings)
     groups: list[dict] = []
     if style:
         ctx.progress(0.15, "Untertitel werden vorbereitet")
@@ -145,7 +144,7 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
             gbox = glass_box(groups, style, ow, oh)
             (work / "captions.ass").write_text(
                 build_ass(groups, style, ow, oh, settings.get("glass_mode", "dark"), gbox,
-                          settings.get("word_anim", "reveal")), encoding="utf-8")
+                          settings.get("word_anim", "auto")), encoding="utf-8")
             srt = work / "captions.srt"
             srt.write_text(build_srt(groups), encoding="utf-8")
             export.srt_path = str(srt)

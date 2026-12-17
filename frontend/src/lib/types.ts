@@ -27,10 +27,52 @@ export type Chapter = { start: number; end: number; title: string };
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
+export type WordAnim = "auto" | "reveal" | "pop" | "bounce" | "highlight" | "fade" | "typewriter" | "slide" | "group";
+
+export type CaptionOpts = {
+  font?: string;
+  color?: string;
+  highlight?: string;
+  outline_color?: string;
+  box_color?: string;
+  glow_color?: string;
+  size?: number;
+  outline?: number;
+  position?: number;
+  uppercase?: boolean;
+  max_words?: number;
+};
+
+export type CaptionStyleInfo = {
+  id: string;
+  label: string;
+  description: string;
+  font: string;
+  color: string;
+  highlight: string;
+  outline_color: string;
+  box_color: string | null;
+  glow_color: string | null;
+  uppercase: boolean;
+  max_words: number;
+  position: number;
+  animation: Exclude<WordAnim, "auto">;
+  glass: boolean;
+  outline: number;
+  tilt: number;
+};
+
+export type CaptionCatalog = {
+  styles: CaptionStyleInfo[];
+  fonts: { id: string; label: string; family: string }[];
+  animations: Exclude<WordAnim, "auto">[];
+};
+
 export type ExportSettings = {
   aspect: "9:16" | "1:1" | "16:9" | "4:5";
   layout: "crop" | "track" | "blur" | "fit" | "split";
-  captions: "none" | "glass" | "karaoke" | "bold" | "clean";
+  captions: string; // Preset-ID aus /caption-styles oder "none"
+  caption_opts?: CaptionOpts | null;
   glass_mode: "dark" | "light";
   quality: "max" | "high" | "fast";
   normalize: boolean;
@@ -40,7 +82,7 @@ export type ExportSettings = {
   facecam?: Rect | null;
   facecam_ratio: number;
   facecam_top: boolean;
-  word_anim: "reveal" | "highlight" | "group";
+  word_anim: WordAnim;
   resolution: "1080" | "2160";
   sharpen: boolean;
   encoder_mode: "auto" | "gpu" | "cpu";

@@ -47,7 +47,14 @@ test("Editor: Clip wählen, exportieren, in der Bibliothek ansehen", async ({ pa
   await page.getByRole("button", { name: /Export/ }).first().click();
   await page.getByRole("button", { name: "Blur" }).click();
   await page.getByRole("button", { name: "Schnell" }).click();
-  await page.getByRole("button", { name: "Keine" }).click();
+  // Untertitel-Galerie: Preset wählen, echte Vorschau lädt, Anpassen öffnet Schrift/Farben
+  await page.getByTestId("cap-beast").click();
+  await expect(page.getByTestId("cap-preview")).toHaveJSProperty("complete", true);
+  await expect.poll(() => page.getByTestId("cap-preview").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  await page.getByTestId("cap-customize").click();
+  await page.getByTestId("cap-font").selectOption("bangers");
+  await expect(page.locator(".cap-preview-label")).toContainText("angepasst");
+  await page.getByRole("option", { name: /Keine/ }).click();
   await page.getByTestId("export").click();
   await expect(page.getByTestId("jobs-dock")).toBeVisible();
   await expect(page.locator(".toast").filter({ hasText: "Export fertig" })).toBeVisible({ timeout: 200_000 });

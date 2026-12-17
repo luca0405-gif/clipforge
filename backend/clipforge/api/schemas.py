@@ -52,13 +52,38 @@ class Rect(BaseModel):
     h: float = Field(gt=0, le=1)
 
 
+class CaptionOpts(BaseModel):
+    """Anpassungen eines Untertitel-Presets; None = Wert des Presets."""
+    font: str | None = None
+    color: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    highlight: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    outline_color: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    box_color: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    glow_color: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    size: float | None = Field(None, ge=0.5, le=1.8)
+    outline: float | None = Field(None, ge=0, le=2.5)
+    position: float | None = Field(None, ge=0.1, le=0.96)  # 0 = oben, 1 = unten
+    uppercase: bool | None = None
+    max_words: int | None = Field(None, ge=1, le=10)
+
+
+class CaptionPreview(BaseModel):
+    captions: str = Field("glass", pattern=r"^[a-z]+$")
+    caption_opts: CaptionOpts | None = None
+    word_anim: str = "auto"
+    glass_mode: Literal["dark", "light"] = "dark"
+    aspect: Literal["16:9", "9:16", "1:1", "4:5"] = "9:16"
+    clip_id: str | None = None
+
+
 class ExportRequest(BaseModel):
     aspect: Literal["16:9", "9:16", "1:1", "4:5"] = "9:16"
     layout: Literal["fit", "blur", "crop", "track", "split"] = "crop"
-    captions: Literal["none", "glass", "karaoke", "bold", "clean"] = "glass"
+    captions: str = Field("glass", pattern=r"^[a-z]+$")  # Preset-ID aus /caption-styles oder "none"
+    caption_opts: CaptionOpts | None = None
     glass_mode: Literal["dark", "light"] = "dark"
-    # Wort-für-Wort-Animation: reveal (erscheinen nacheinander), highlight (aktives Wort), group (ganze Zeile)
-    word_anim: Literal["reveal", "highlight", "group"] = "reveal"
+    # Animation; auto = Standard des Presets (siehe captions.ANIMATIONS)
+    word_anim: Literal["auto", "reveal", "pop", "bounce", "highlight", "fade", "typewriter", "slide", "group"] = "auto"
     quality: Literal["max", "high", "fast"] | None = None
     normalize: bool = True
     # "1080": 1080×1920 (TikTok/Reels/Shorts), "2160": 2160×3840 für YouTube Shorts (besserer VP9/AV1-Encode)

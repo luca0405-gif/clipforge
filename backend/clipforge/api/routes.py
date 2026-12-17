@@ -4,11 +4,12 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlmodel import Session, col, select
 
 from ..analysis.faces import suggest_facecam, track_faces
@@ -24,10 +25,11 @@ from ..jobs.manager import manager
 from ..live import watcher as watch_mod
 from ..live.recorder import live_manager
 from ..publish.metadata import generate_post
-from ..render.captions import STYLES
+from ..render.captions import ANIMATIONS, FONTS, STYLES, style_info
+from ..render.preview import render_preview
 from ..sources.media import probe
 from ..sources.url_parser import parse_source
-from ..system.binaries import system_report
+from ..system.binaries import NO_WINDOW, ffmpeg_path, system_report
 from . import schemas
 
 router = APIRouter(prefix="/api")
@@ -80,8 +82,52 @@ def put_settings(values: dict) -> dict:
 
 
 @router.get("/caption-styles")
-def caption_styles() -> list[dict]:
-    return [{"id": s.id, "label": s.label} for s in STYLES.values()]
+def caption_styles() -> dict:
+    """Presets mit ihren Standardwerten, wählbare Schriften und Animationen (für Galerie und Anpassen-Panel)."""
+    return {"styles": [style_info(st) for st in STYLES.values()],
+            "fonts": [{"id": f.id, "label": f.label, "family": f.ass} for f in FONTS.values()],
+            "animations": list(ANIMATIONS)}
+
+
+@router.get("/caption-preview")
+def caption_preview(style: str = "glass", opts: str = "", anim: str = "auto", glass: str = "dark",
+                    aspect: str = "9:16", clip: str | None = None, tile: bool = False,
+                    s: Session = Depends(get_session)) -> Response:
+    """Standbild des Stils in echter Render-Darstellung (libass + Glas), optional auf einem Bild aus dem Clip.
+
+    GET statt POST, damit die Oberfläche das Bild direkt als <img src> laden und der Browser es cachen kann.
+    """
+    try:
+        body = schemas.CaptionPreview(captions=style, caption_opts=json.loads(opts) if opts else None,
+                                      word_anim=anim, glass_mode=glass, aspect=aspect, clip_id=clip)
+    except ValueError as e:
+        raise ClipError(ErrorCode.INVALID_RANGE, "Ungültige Vorschau-Parameter.", detail=str(e)) from e
+    bg = None
+    if body.clip_id:
+        c = _get(s, Clip, body.clip_id)
+        bg = _preview_background(c, _get(s, Project, c.project_id))
+    img = render_preview(body.captions, body.caption_opts.model_dump() if body.caption_opts else None,
+                         body.word_anim, body.glass_mode, body.aspect, bg,
+                         get_settings().data_dir / "cache" / "caption-previews", tile=tile)
+    return Response(img, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+def _preview_background(c: Clip, p: Project) -> Path | None:
+    """Einzelbild aus der Clipmitte (vom Proxy), einmal pro Clip zwischengespeichert."""
+    pdir = project_dir(c.project_id)
+    out = pdir / "frames" / f"preview_{c.id}_{int((c.start + c.end) * 5)}.jpg"
+    if out.exists():
+        return out
+    src = proxy_path(p)
+    if not src.exists():
+        src = Path(p.url) if p.url and Path(p.url).exists() else None
+    if not src:
+        return None
+    out.parent.mkdir(exist_ok=True)
+    subprocess.run([ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{(c.start + c.end) / 2:.2f}",
+                    "-i", str(src), "-frames:v", "1", "-q:v", "3", str(out)], capture_output=True, timeout=30,
+                   creationflags=NO_WINDOW)
+    return out if out.exists() else None
 
 
 # ---------------------------------------------------------------------------------------------- Projekte
@@ -309,6 +355,8 @@ def export_clip(cid: str, body: schemas.ExportRequest, s: Session = Depends(get_
     p = _get(s, Project, c.project_id)
     if body.layout == "split" and not body.facecam:
         raise ClipError(ErrorCode.INVALID_RANGE, "Für das Facecam-Layout bitte den Facecam-Bereich markieren.")
+    if body.captions != "none" and body.captions not in STYLES:
+        raise ClipError(ErrorCode.INVALID_RANGE, f"Unbekannter Untertitel-Stil {body.captions}")
     settings = body.model_dump(mode="json")
     settings["quality"] = body.quality or get_settings().quality
     settings["range"] = [c.start, c.end]

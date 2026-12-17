@@ -42,3 +42,40 @@ def test_captions():
     box = glass_box(groups, st, 1080, 1920)
     assert box and box["w"] <= 1080 and box["y"] + box["h"] < 1920
     assert "00:00:01,000" in build_srt(groups)
+
+
+def test_caption_presets_animations_and_options():
+    from clipforge.render.captions import ANIMATIONS, FONTS, customize, hex_to_ass, resolve_style
+    from clipforge.render.preview import sample_segments
+
+    segs = sample_segments()
+    assert hex_to_ass("#FF8000") == "&H000080FF" and hex_to_ass("nope") is None
+    for st in STYLES.values():
+        assert st.font in FONTS
+        groups = group_words(segs, 0, 5, st)
+        for anim in ANIMATIONS:
+            ass = build_ass(groups, st, 1080, 1920, animation=anim)
+            assert "Dialogue:" in ass and FONTS[st.font].ass in ass
+    # Anpassungen
+    st = customize(STYLES["bold"], {"font": "anton", "color": "#00FF00", "size": 1.5, "position": 0.5,
+                                    "uppercase": False, "max_words": 1, "font_bad": 1})
+    assert st.font == "anton" and st.primary == "&H0000FF00" and st.max_words == 1 and not st.uppercase
+    assert abs(st.size_ratio - STYLES["bold"].size_ratio * 1.5) < 1e-9 and abs(st.margin_v_ratio - 0.5) < 1e-9
+    assert all(len(g["words"]) == 1 for g in group_words(segs, 0, 5, st))
+    assert customize(STYLES["bold"], {"font": "comic-sans", "color": "red"}) == STYLES["bold"]
+    assert resolve_style({"captions": "none"}) is None and resolve_style({"captions": "neon"}).glow
+    # Box-Stil: eigene Box-Ebene; Neon: Glow-Ebene; Typewriter: Buchstaben einzeln
+    box_ass = build_ass(group_words(segs, 0, 5, STYLES["box"]), STYLES["box"], 1080, 1920)
+    assert "Style: Box" in box_ass and ",Box,," in box_ass
+    assert "\\blur" in build_ass(group_words(segs, 0, 5, STYLES["neon"]), STYLES["neon"], 1080, 1920)
+    tw = build_ass(group_words(segs, 0, 5, STYLES["typewriter"]), STYLES["typewriter"], 1080, 1920)
+    assert tw.count("\\t(") > 20
+
+
+def test_caption_preview_endpoint(client):
+    info = client.get("/api/caption-styles").json()
+    assert len(info["styles"]) >= 12 and "typewriter" in info["animations"] and len(info["fonts"]) >= 9
+    r = client.get("/api/caption-preview", params={"style": "beast", "opts": '{"color": "#FF0000"}', "tile": True})
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and r.content[:2] == b"\xff\xd8"
+    assert client.get("/api/caption-preview", params={"style": "nope"}).status_code >= 400
+    assert client.get("/api/caption-preview", params={"style": "glass", "opts": '{"color": "red"}'}).status_code in (400, 422)

@@ -42,7 +42,7 @@ Die App prüft alles unter **Einstellungen → Systemprüfung** und zeigt den pa
    - Szenenschnitte, an denen Clip-Grenzen einrasten
 3. **Editor**: Vorschläge prüfen (standardmäßig **nach Viralität sortiert**, umschaltbar auf Zeit), in der Waveform-Timeline Bereiche ziehen oder verschieben, Transkript durchsuchen (Klick springt, Shift+Klick wählt den Satz).
 4. **Upload-Tab**: Viralitäts-Aufschlüsselung des Clips sowie **Titel, Beschreibung und Hashtags** – bearbeitbar, einzeln oder komplett kopierbar, per Klick neu schreiben.
-5. **Export**: Format, Layout, Untertitel (inkl. Wort-Animation), Auflösung, Encoder und Qualität wählen. Fortschritt erscheint live unten rechts.
+5. **Export**: Format, Layout, Untertitel-Stil (Galerie mit Live-Vorschau, Animation, Anpassen), Auflösung, Encoder und Qualität wählen. Fortschritt erscheint live unten rechts.
 6. **Bibliothek**: viralste Exporte zuerst, Vorschau, Download, SRT, Upload-Texte, Ordner öffnen, Nachbearbeiten – und **Link zum veröffentlichten Short/TikTok/Reel eintragen** (Score-Feedback).
 7. **Live**: **Auto-Watch** für Twitch-Kanäle (siehe unten) und Live-Puffer: Kanal oder laufenden YouTube-Stream puffern und mit einem Klick die letzten 30 s bis 5 Min. als Projekt sichern.
 
@@ -107,15 +107,39 @@ Unter **Live → Auto-Watch** Kanäle hinzufügen. ClipForge prüft sie alle 2 M
 
 ### Untertitel-Stile
 
-**Apple Glass** (Standard: Text auf echter Glas-Pille mit weichgezeichnetem Hintergrund, Randlicht und Schatten, dunkel oder hell), **Karaoke** (aktives Wort farbig), **Bold Pop** (große Großbuchstaben), **Clean**. Zusätzlich wird immer eine SRT-Datei erzeugt.
+Im Export-Tab gibt es eine **Stil-Galerie**: jede Kachel ist ein echtes libass-Standbild auf einem Bild aus dem gewählten Clip, darunter eine große **Live-Vorschau** des gewählten Stils inklusive aller Anpassungen (genau so, wie es später im Video aussieht). Zusätzlich wird immer eine SRT-Datei erzeugt.
 
-Animation (für jeden Stil wählbar):
+| Preset | Schrift | Look | Standard-Animation |
+|---|---|---|---|
+| **Apple Glass** (Standard) | Inter Display | Text auf echter Glas-Pille (Weichzeichner, Randlicht, Schatten), dunkel/hell | Wort für Wort |
+| Impact | Anton | große Großbuchstaben, dicke Kontur, gelber Akzent, 2 Wörter | Bounce |
+| Bold Pop | Inter Black | kräftig, aktives Wort ploppt farbig | Wort für Wort |
+| Karaoke | Inter Bold | ganze Zeile, gesprochenes Wort färbt sich | Highlight |
+| Highlight-Box | Inter Bold | farbige Box hinter dem aktiven Wort | Highlight |
+| Neon | Poppins ExtraBold | weißer Kern, farbige Kontur, weicher Glow | Wort für Wort |
+| Comic | Bangers | gelb mit schwarzer Kontur, rotes Aktivwort | Bounce |
+| Marker | Permanent Marker | Handschrift, leicht schräg | Pop |
+| Cinematic | Bebas Neue | schmale Großbuchstaben, Sperrung | Fade |
+| Elegant | DM Serif Display | Serifenschrift | Slide |
+| Typewriter | Inter Display | Buchstaben tippen sich ein | Typewriter |
+| Clean / Minimal | Inter Display | dezent, klein, ohne bzw. mit dünner Kontur | Zeile / Fade |
+
+**Animation** (für jeden Stil wählbar, „Preset“ = Standard des Stils):
 
 | Animation | Wirkung |
 |---|---|
-| **Wort für Wort** (Standard) | Wörter erscheinen genau beim Sprechen, federn von 78 % über 108 % auf 100 % ein (Spring) und blenden gleichzeitig ein; der Platz der kommenden Wörter ist reserviert, die Zeile springt nicht |
-| Aktives Wort | ganze Zeile sichtbar, das gesprochene Wort springt hervor (Stilfarbe) |
+| Wort für Wort | Wörter erscheinen beim Sprechen und federn ein (78 % → 108 % → 100 %), die Zeile wächst zentriert |
+| Pop | ganze Zeile sichtbar, das gesprochene Wort federt auf |
+| Bounce | Wörter springen mit starkem Überschwingen ins Bild (40 % → 125 % → 92 % → 100 %) |
+| Highlight | ganze Zeile sichtbar, das gesprochene Wort wird farbig (bzw. bekommt die Box) |
+| Fade | Wörter blenden nacheinander weich ein |
+| Typewriter | Buchstaben tippen sich innerhalb der Sprechdauer des Wortes ein |
+| Slide | Zeile gleitet von unten ein |
 | Zeile | ganze Zeile blendet weich ein |
+
+**Anpassen** (pro Export, „Auf Preset zurücksetzen“ stellt alles zurück): Schrift (9 gebündelte Schriften), Textfarbe, Farbe des aktiven Worts, Kontur-, Box- und Glow-Farbe, Größe (50–180 %), vertikale Position (oben bis unten), Konturstärke, Wörter pro Zeile (1–8), Großbuchstaben.
+
+Emojis in Untertiteln sind nicht möglich: libass (der Untertitel-Renderer von ffmpeg) kann keine Farb-Emojis zeichnen.
 
 ### Qualität
 
@@ -182,7 +206,7 @@ Bei Login-, Alters- oder Mitgliedersperren: in den Einstellungen „Cookies aus 
 ### Tests
 
 ```bash
-cd backend && uv run pytest                 # 47 Tests: URL-Parser, Fehler, Scoring, Viralität, Kalibrierung, Auto-Watch, Untertitel, Encoder-Argumente, HDR, E2E-Render
+cd backend && uv run pytest                 # 49 Tests: URL-Parser, Fehler, Scoring, Viralität, Kalibrierung, Auto-Watch, Untertitel, Encoder-Argumente, HDR, E2E-Render
 cd frontend && pnpm test                    # Vitest
 cd frontend && pnpm e2e                     # Playwright: Theme-Switch, Fehlermeldung, Editor → Export → Bibliothek, Viralität/Upload/Auto-Watch
 ```

@@ -71,6 +71,10 @@ def test_local_pipeline(client, sample_video):
         {"aspect": "1:1", "layout": "crop", "captions": "karaoke", "quality": "fast", "focus_x": 0.3},
         {"aspect": "16:9", "layout": "fit", "captions": "none", "quality": "max"},
         {"aspect": "9:16", "layout": "crop", "captions": "glass", "quality": "fast", "resolution": "2160"},
+        {"aspect": "9:16", "layout": "blur", "captions": "neon", "quality": "fast", "word_anim": "typewriter"},
+        {"aspect": "9:16", "layout": "blur", "captions": "box", "quality": "fast",
+         "caption_opts": {"font": "anton", "color": "#FFFFFF", "box_color": "#FF0050", "size": 1.3, "position": 0.5,
+                          "uppercase": True, "max_words": 2}},
     ]
     eids = []
     for body in cases:
@@ -80,7 +84,8 @@ def test_local_pipeline(client, sample_video):
     wait_job(client, lambda js: all(j["status"] in ("done", "error") for j in js if j["kind"] == "render")
              and sum(1 for j in js if j["kind"] == "render") == len(cases) + 1, timeout=600)
     exports = {e["id"]: e for e in client.get("/api/exports").json()}
-    expected = [(1080, 1920), (1080, 1920), (1080, 1920), (1080, 1080), (1920, 1080), (2160, 3840)]
+    expected = [(1080, 1920), (1080, 1920), (1080, 1920), (1080, 1080), (1920, 1080), (2160, 3840), (1080, 1920),
+                (1080, 1920)]
     for eid, (w, h) in zip(eids, expected, strict=True):
         e = exports[eid]
         assert e["status"] == "done", e
