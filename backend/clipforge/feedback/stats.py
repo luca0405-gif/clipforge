@@ -152,13 +152,13 @@ def rescore_all(weights: dict[str, float]) -> None:
         for c in s.exec(select(Clip)).all():
             parts = (c.virality_info or {}).get("parts")
             if parts:
-                r = finalize(parts, weights)
+                r = finalize(parts, weights, (c.virality_info or {}).get("details"))
                 c.virality, c.virality_info = r["score"], {**c.virality_info, **r}
                 s.add(c)
         for e in s.exec(select(Export)).all():
             parts = (e.virality_info or {}).get("parts")
             if parts:
-                r = finalize(parts, weights)
+                r = finalize(parts, weights, (e.virality_info or {}).get("details"))
                 e.virality, e.virality_info = r["score"], {**e.virality_info, **r}
                 s.add(e)
         s.commit()

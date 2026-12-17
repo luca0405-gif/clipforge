@@ -44,30 +44,89 @@ def _load(model: str, device: str, compute: str):
 
 
 def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], None] | None = None,
-               check_cancel: Callable[[], None] | None = None) -> dict:
+               check_cancel: Callable[[], None] | None = None, partial: Path | None = None) -> dict:
+    """Transkribiert mit Wort-Zeitstempeln.
+
+    partial: Zwischenstand-Datei. Sie wird laufend geschrieben; nach einem Abbruch oder Neustart geht es ab dem
+    letzten fertigen Satz weiter (nur der Rest der Audiospur wird transkribiert).
+    """
+    import json
+    import subprocess
+    import time
+
+    from ..system.binaries import NO_WINDOW, ffmpeg_path
+
     model_name, device, compute = pick_model()
-    model = _load(model_name, device, compute)
     lang = get_settings().whisper_language or None
+    done: list[dict] = []
+    if partial and partial.exists():
+        try:
+            prev = json.loads(partial.read_text(encoding="utf-8"))
+            if prev.get("model") == model_name:
+                done = prev.get("segments") or []
+                lang = lang or prev.get("language")
+        except (OSError, ValueError):
+            done = []
+    offset = float(done[-1]["end"]) if done else 0.0
+    if offset >= duration - 1:
+        return {"language": lang or "", "model": model_name, "device": device, "segments": done}
+    model = _load(model_name, device, compute)
+    audio_in: str = str(src)
+    tmp_wav: Path | None = None
+    if offset > 0:
+        # Nur den Rest dekodieren (16 kHz mono reicht Whisper); spart bei langen VODs viel Zeit
+        tmp_wav = (partial or src).with_name("transcript_resume.wav")
+        r = subprocess.run([ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{offset:.3f}", "-i",
+                            str(src), "-vn", "-ac", "1", "-ar", "16000", str(tmp_wav)], capture_output=True,
+                           creationflags=NO_WINDOW)
+        if r.returncode != 0:
+            tmp_wav, offset, done = None, 0.0, []
+        else:
+            audio_in = str(tmp_wav)
+            if on_progress and duration > 0:
+                on_progress(offset / duration)
+
+    def save(final: bool = False) -> None:
+        if not partial:
+            return
+        tmp = partial.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"language": lang, "model": model_name, "segments": out}, ensure_ascii=False),
+                       encoding="utf-8")
+        tmp.replace(partial)
+
+    out = list(done)
+    last_save = time.monotonic()
     try:
         segments, info = model.transcribe(  # type: ignore[attr-defined]
-            str(src), language=lang, word_timestamps=True, vad_filter=True, beam_size=5,
+            audio_in, language=lang, word_timestamps=True, vad_filter=True, beam_size=5,
             vad_parameters={"min_silence_duration_ms": 500},
         )
-        out = []
+        lang = lang or info.language
         for seg in segments:
             if check_cancel:
                 check_cancel()
             out.append({
-                "start": round(seg.start, 3), "end": round(seg.end, 3), "text": seg.text.strip(),
-                "words": [{"start": round(w.start, 3), "end": round(w.end, 3), "word": w.word,
+                "start": round(seg.start + offset, 3), "end": round(seg.end + offset, 3), "text": seg.text.strip(),
+                "words": [{"start": round(w.start + offset, 3), "end": round(w.end + offset, 3), "word": w.word,
                            "p": round(w.probability, 3)} for w in (seg.words or [])],
             })
+            if time.monotonic() - last_save > 20:
+                save()
+                last_save = time.monotonic()
             if on_progress and duration > 0:
-                on_progress(min(1.0, seg.end / duration))
+                on_progress(min(1.0, (seg.end + offset) / duration))
     except ClipError:
+        save()
         raise
-    except Exception as e:
-        if type(e).__name__ == "Cancelled":
+    except BaseException as e:
+        save()
+        if type(e).__name__ == "Cancelled" or not isinstance(e, Exception):
             raise
-        raise ClipError(ErrorCode.TRANSCRIBE_FAILED, "Transkription fehlgeschlagen.", detail=str(e)) from e
-    return {"language": info.language, "model": model_name, "device": device, "segments": out}
+        raise ClipError(ErrorCode.TRANSCRIBE_FAILED, "Transkription fehlgeschlagen.",
+                        "Mit „Fortsetzen“ geht es ab dem letzten fertigen Satz weiter.", detail=str(e)) from e
+    finally:
+        if tmp_wav:
+            tmp_wav.unlink(missing_ok=True)
+    if partial:
+        partial.unlink(missing_ok=True)
+    return {"language": lang or "", "model": model_name, "device": device, "segments": out}

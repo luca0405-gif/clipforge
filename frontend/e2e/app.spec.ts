@@ -89,3 +89,27 @@ test("Viralität: Clips sortiert, Upload-Texte, Bibliothek und Auto-Watch", asyn
   await page.getByRole("button", { name: "Beobachten" }).click();
   await expect(page.getByTestId("watch-card").first()).toBeVisible();
 });
+
+test("Score-Begründung in Liste und Editor, Speicher-Karte", async ({ page }) => {
+  await page.goto("/projects");
+  await page.getByTestId("project-card").first().click();
+  const first = page.getByTestId("clip-item").first();
+  await expect(first.getByTestId("virality-why")).toBeVisible();
+  await expect(first.getByTestId("virality-why")).toContainText("+");
+  const score = Number(await first.getByTestId("virality").getAttribute("data-score"));
+  await first.getByTestId("virality-why").click();
+  const explain = page.getByTestId("virality-explain");
+  await expect(explain).toBeVisible();
+  await expect(explain).toContainText("Warum dieser Score?");
+  expect(await explain.getByTestId("virality-factor").count()).toBeGreaterThanOrEqual(5);
+  // Punkte aller Faktoren ergeben den Score
+  const pts = await explain.locator(".viral-factor:not(.missing) .pts").allInnerTexts();
+  const sum = pts.reduce((s, t) => s + Number(t.replace("+", "")), 0);
+  expect(Math.abs(sum - score)).toBeLessThanOrEqual(1.5);
+
+  await page.goto("/settings");
+  const card = page.getByTestId("storage-card");
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Vorschau" }).click();
+  await expect(page.getByTestId("cleanup-preview")).toBeVisible();
+});

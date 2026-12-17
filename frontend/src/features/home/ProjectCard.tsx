@@ -1,7 +1,9 @@
-import { Clapperboard, FileVideo, MonitorPlay as Youtube, Tv } from "lucide-react";
+import { Clapperboard, FileVideo, HardDrive, MonitorPlay as Youtube, RotateCcw, Tv } from "lucide-react";
 import { motion } from "motion/react";
 import { useNavigate } from "react-router";
+import { toast } from "../../components/toasts";
 import { Progress } from "../../components/ui";
+import { api } from "../../lib/api";
 import { useMotion } from "../../design/motion";
 import { fmtRelative, fmtTime } from "../../lib/format";
 import { useJobs } from "../../lib/live";
@@ -39,6 +41,15 @@ export function ProjectCard({ p }: { p: Project }) {
         </div>
         {job && <div className="col" style={{ gap: 4, marginTop: 6 }}><Progress value={job.progress || 0} indeterminate={job.status === "queued"} /><span className="subtle" style={{ fontSize: "var(--text-2xs)" }}>{job.stage}</span></div>}
         {p.status === "error" && p.error && <span style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{p.error.message}</span>}
+        {p.status === "error" && !job && (
+          <span role="button" tabIndex={0} className="resume" data-testid="resume-project"
+            onClick={(e) => { e.stopPropagation(); api.retryProject(p.id).then(() => toast.success("Wird fortgesetzt", "Download und Analyse laufen ab dem letzten Zwischenstand weiter.")).catch((err) => toast.error(err)); }}>
+            <RotateCcw />Fortsetzen
+          </span>
+        )}
+        {p.meta?.source_removed_at && !p.has_proxy && p.status !== "error" && !job && (
+          <span className="subtle row" style={{ fontSize: "var(--text-2xs)", gap: 4 }} title="Beim Aufräumen entfernt – im Projekt neu ladbar"><HardDrive size={12} />Quelle ausgelagert</span>
+        )}
       </div>
     </motion.button>
   );

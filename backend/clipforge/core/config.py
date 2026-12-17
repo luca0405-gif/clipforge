@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     max_parallel_renders: int = 1
     max_parallel_downloads: int = 2
     quality: Literal["max", "high", "fast"] = "max"  # Standard-Qualitätspreset für Exporte
+    # Speicher: automatisch aufräumen (Zwischendateien, alte Quellvideos); fertige Exporte bleiben immer
+    cleanup_auto: bool = True
+    keep_sources_days: int = Field(default=14, ge=0)  # 0 = Quellvideos nie automatisch löschen
+    temp_max_age_hours: int = Field(default=24, ge=1)
+    storage_limit_gb: float = Field(default=0, ge=0)  # 0 = kein Limit
 
     @property
     def db_path(self) -> Path:
@@ -75,7 +80,7 @@ class Settings(BaseSettings):
     # Vom Nutzer in der UI änderbare Felder
     EDITABLE: ClassVar[tuple[str, ...]] = (
         "proxy_height", "export_max_height", "cookies_file", "cookies_from_browser", "whisper_model",
-        "whisper_language", "whisper_device", "encoder", "prefer_gpu", "ai_metadata", "anthropic_api_key", "watch_interval", "stats_interval_hours", "quality", "ffmpeg_path", "ffprobe_path", "twitch_downloader_path",
+        "whisper_language", "whisper_device", "encoder", "prefer_gpu", "ai_metadata", "anthropic_api_key", "watch_interval", "stats_interval_hours", "quality", "cleanup_auto", "keep_sources_days", "temp_max_age_hours", "storage_limit_gb", "ffmpeg_path", "ffprobe_path", "twitch_downloader_path",
     )
 
     def editable_dict(self) -> dict:

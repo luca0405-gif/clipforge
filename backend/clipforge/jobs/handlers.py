@@ -58,15 +58,38 @@ def proxy_path(project: Project) -> Path:
     return Path(project.meta.get("proxy_path") or project_dir(project.id) / "proxy.mp4")
 
 
+def _valid_proxy(project: Project) -> Path | None:
+    """Vorhandene, vollständig lesbare Arbeitskopie (abgebrochene Downloads liegen als .part daneben)."""
+    p = proxy_path(project)
+    if not p.exists() or p.suffix == ".part":
+        return None
+    try:
+        info = probe(p)
+    except ClipError:
+        return None
+    if not info.get("has_video"):
+        return None
+    if project.duration and info["duration"] < project.duration * 0.97 - 2:
+        return None
+    return p
+
+
 # ---------------------------------------------------------------------------------------------- ingest
 def ingest(ctx: JobContext) -> dict:
     project = _load_project(ctx.project_id)
     pdir = project_dir(project.id)
     check_disk(pdir)
+    _save_project(project.id, status="ingesting", error=None)
     try:
         ref = parse_source(project.url)
         meta = dict(project.meta)
-        if ref.platform == "local":
+        existing = _valid_proxy(project)
+        if existing:
+            # Checkpoint: Arbeitskopie ist schon vollständig da (Fortsetzen nach Abbruch/Neustart)
+            ctx.progress(0.8, "Arbeitskopie vorhanden")
+            meta["proxy_path"] = str(existing)
+            project = _save_project(project.id, meta=meta)
+        elif ref.platform == "local":
             ctx.progress(0.02, "Datei wird gelesen")
             info = probe(ref.url)
             if not info["has_video"]:
@@ -109,11 +132,13 @@ def ingest(ctx: JobContext) -> dict:
             pinfo = probe(proxy)
             project = _save_project(project.id, meta=meta, duration=project.duration or pinfo["duration"])
 
-        ctx.progress(0.8, "Waveform wird berechnet")
-        audio = analyze_audio(proxy_path(project), project.duration, on_progress=ctx.sub(0.8, 0.99),
-                              check_cancel=ctx.check_cancel)
-        (pdir / "audio.json").write_text(json.dumps(audio), encoding="utf-8")
-        _save_project(project.id, status="ready", has_proxy=True, error=None)
+        if not (pdir / "audio.json").exists():
+            ctx.progress(0.8, "Waveform wird berechnet")
+            audio = analyze_audio(proxy_path(project), project.duration, on_progress=ctx.sub(0.8, 0.99),
+                                  check_cancel=ctx.check_cancel)
+            (pdir / "audio.json").write_text(json.dumps(audio), encoding="utf-8")
+        clean_meta = {k: v for k, v in project.meta.items() if k != "source_removed_at"}
+        _save_project(project.id, status="ready", has_proxy=True, error=None, meta=clean_meta)
     except ClipError as e:
         if e.code != ErrorCode.CANCELLED:
             _save_project(ctx.project_id, status="error", error=e.to_dict())
@@ -126,8 +151,10 @@ def ingest(ctx: JobContext) -> dict:
             _save_project(ctx.project_id, status="error",
                           error=ClipError(ErrorCode.CANCELLED, "Import abgebrochen.").to_dict())
         raise
-    if ctx.payload.get("auto_analyze", True):
+    if ctx.payload.get("auto_analyze", True) and not project.has_analysis:
         ctx.submit("analyze", ctx.payload.get("analyze_options") or {})
+    elif project.has_analysis:
+        _save_project(project.id, status="analyzed")
     return {"duration": project.duration}
 
 
@@ -154,8 +181,10 @@ def analyze(ctx: JobContext) -> dict:
             if tfile.exists() and not opts.get("force"):
                 segments = json.loads(tfile.read_text(encoding="utf-8"))["segments"]
             else:
-                res = transcribe(src, dur, on_progress=ctx.sub(0.02, 0.6, "Transkription (Whisper)"),
-                                 check_cancel=ctx.check_cancel)
+                part = pdir / "transcript.partial.json"
+                stage = "Transkription wird fortgesetzt" if part.exists() else "Transkription (Whisper)"
+                res = transcribe(src, dur, on_progress=ctx.sub(0.02, 0.6, stage), check_cancel=ctx.check_cancel,
+                                 partial=part)
                 tfile.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
                 segments = res["segments"]
             _save_project(project.id, has_transcript=True)
@@ -171,8 +200,14 @@ def analyze(ctx: JobContext) -> dict:
 
         scenes: list[float] = []
         if opts.get("scenes", True):
-            scenes = detect_scenes(src, dur, on_progress=ctx.sub(0.65, 0.92, "Szenenschnitte werden erkannt"),
-                                   check_cancel=ctx.check_cancel)
+            sfile = pdir / "scenes.json"  # Checkpoint: Szenenerkennung ist bei langen VODs teuer
+            if sfile.exists() and not opts.get("force"):
+                scenes = json.loads(sfile.read_text(encoding="utf-8"))
+                ctx.progress(0.92, "Szenenschnitte aus Zwischenstand")
+            else:
+                scenes = detect_scenes(src, dur, on_progress=ctx.sub(0.65, 0.92, "Szenenschnitte werden erkannt"),
+                                       check_cancel=ctx.check_cancel)
+                sfile.write_text(json.dumps(scenes), encoding="utf-8")
 
         ctx.progress(0.93, "Highlights werden bewertet")
         highlights, score = find_highlights(

@@ -58,7 +58,7 @@ export function UploadPanel({ clip }: { clip: Clip | null }) {
 
   return (
     <div className="col" style={{ gap: "var(--space-4)" }}>
-      {"score" in info && <div className="opt-group"><span className="eyebrow">Viralität</span><ViralityBreakdown info={info as ViralityInfo} /></div>}
+      {"score" in info && <div className="opt-group" data-testid="virality-explain"><span className="eyebrow">Viralität – Begründung</span><ViralityBreakdown info={info as ViralityInfo} /></div>}
 
       <div className="opt-group">
         <div className="row">

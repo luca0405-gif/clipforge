@@ -165,6 +165,7 @@ def download_proxy(ref: SourceRef, dest_dir: Path, *, on_progress: Callable[[flo
         "format": f"bv*[height<={h}]+ba/b[height<={h}]/wv*+ba/w",
         "format_sort": [f"res:{h}", "vcodec:h264", "acodec:aac", "proto:https"],
         "merge_output_format": "mp4",
+        "continuedl": True,  # abgebrochene Downloads (.part) werden beim Fortsetzen weitergeladen
         "progress_hooks": [_hook(on_progress, check_cancel)],
         "postprocessor_args": {"merger": ["-movflags", "+faststart"]},
     }

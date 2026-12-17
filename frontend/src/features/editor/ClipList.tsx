@@ -2,15 +2,15 @@ import { Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Button, Segmented } from "../../components/ui";
-import { ViralityBadge } from "../../components/Virality";
+import { ViralityBadge, ViralityWhy, factorsOf } from "../../components/Virality";
 import { useMotion } from "../../design/motion";
 import { fmtTime } from "../../lib/format";
 import type { Clip, Project } from "../../lib/types";
 import { useEditor } from "./store";
 
-export function ClipList({ project, clips, onCreate, onRename, onDelete, onAnalyze, analyzing }: {
+export function ClipList({ project, clips, onCreate, onRename, onDelete, onAnalyze, onExplain, analyzing }: {
   project: Project; clips: Clip[]; onCreate: () => void; onRename: (id: string, title: string) => void; onDelete: (id: string) => void;
-  onAnalyze: () => void; analyzing: boolean;
+  onAnalyze: () => void; onExplain?: () => void; analyzing: boolean;
 }) {
   const { selectedId, set, seek, inPoint, outPoint } = useEditor();
   const m = useMotion();
@@ -41,7 +41,7 @@ export function ClipList({ project, clips, onCreate, onRename, onDelete, onAnaly
           <motion.div key={c.id} layout {...m.list} className={`clip-item${selectedId === c.id ? " selected" : ""}`} data-testid="clip-item"
             onClick={() => { set({ selectedId: c.id, inPoint: c.start, outPoint: c.end }); seek(c.start); }}>
             <div className="row">
-              <ViralityBadge score={c.virality} rank={rank.get(c.id)} />
+              <ViralityBadge score={c.virality} rank={rank.get(c.id)} info={c.virality_info} />
               <input className="title-input" defaultValue={c.title} onClick={(e) => e.stopPropagation()}
                 onBlur={(e) => e.target.value !== c.title && onRename(c.id, e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} aria-label="Clip-Titel" />
               <Button size="sm" icon variant="ghost" aria-label="Clip löschen" onClick={(e) => { e.stopPropagation(); onDelete(c.id); }}><Trash2 /></Button>
@@ -52,10 +52,12 @@ export function ClipList({ project, clips, onCreate, onRename, onDelete, onAnaly
               {c.origin === "auto" && <span className="badge accent"><Sparkles />Auto</span>}
             </div>
             <div className="score-bar" style={{ width: `${Math.max(2, c.virality)}%` }} />
-            {(() => {
-              const tags = [...new Set([...c.reasons, ...("strengths" in c.virality_info ? c.virality_info.strengths : [])])];
-              return tags.length > 0 && <div className="chips">{tags.map((r) => <span key={r} className="badge">{r}</span>)}</div>;
-            })()}
+            {factorsOf(c.virality_info).length > 0 ? (
+              <button className="why-btn" title="Begründung anzeigen" onClick={(e) => { e.stopPropagation(); set({ selectedId: c.id, inPoint: c.start, outPoint: c.end }); onExplain?.(); }}>
+                <ViralityWhy info={c.virality_info} />
+              </button>
+            )
+              : c.reasons.length > 0 && <div className="chips">{c.reasons.map((r) => <span key={r} className="badge">{r}</span>)}</div>}
           </motion.div>
         ))}
       </AnimatePresence>

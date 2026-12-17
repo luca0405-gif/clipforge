@@ -29,6 +29,14 @@ class Cancelled(Exception):
     pass
 
 
+# Nach einem Absturz/Neustart werden laufende Jobs so oft automatisch fortgesetzt, danach manuell per „Fortsetzen“
+MAX_AUTO_RESUME = 2
+# Vorübergehende Fehler (Netz, Rate-Limit) werden mit Wartezeit automatisch erneut versucht
+TRANSIENT = {ErrorCode.NETWORK_ERROR, ErrorCode.RATE_LIMITED, ErrorCode.DOWNLOAD_FAILED}
+MAX_RETRIES = 2
+RETRY_DELAYS = (15, 60)
+
+
 class JobContext:
     def __init__(self, manager: JobManager, job: Job) -> None:
         self.manager = manager
@@ -37,6 +45,8 @@ class JobContext:
         self.project_id = job.project_id
         self.ref_id = job.ref_id
         self.payload = dict(job.payload or {})
+        # > 0, wenn der Job fortgesetzt wird: Handler überspringen bereits erledigte Schritte (Checkpoints)
+        self.attempt = int(self.payload.get("_attempt", 0))
         self.cancel_event = threading.Event()
         self._procs: list[subprocess.Popen] = []
         self._last_db = 0.0
@@ -114,12 +124,21 @@ class JobManager:
         with session_scope() as s:
             for job in s.exec(select(Job).where(Job.status.in_(["queued", "running"]))).all():  # type: ignore[attr-defined]
                 if job.status == "running":
-                    job.status = "error"
-                    job.error = ClipError(ErrorCode.CANCELLED, "Job wurde durch einen Neustart unterbrochen.",
-                                          "Bitte erneut starten.").to_dict()
+                    attempt = int((job.payload or {}).get("_attempt", 0))
+                    if attempt < MAX_AUTO_RESUME:
+                        # Unterbrochen (Absturz, Neustart, Stromausfall): ab dem letzten Checkpoint fortsetzen
+                        job.status = "queued"
+                        job.stage = "Wird nach Neustart fortgesetzt"
+                        job.payload = {**(job.payload or {}), "_attempt": attempt + 1}
+                        requeue.append(job.id)
+                    else:
+                        job.status = "error"
+                        job.error = ClipError(ErrorCode.CANCELLED, "Job wurde mehrfach unterbrochen.",
+                                              "Mit „Fortsetzen“ ab dem letzten Zwischenstand neu starten.").to_dict()
+                        job.stage = "Fehler"
+                        self._notify_finish(job)
                     job.updated_at = datetime.now(UTC)
                     s.add(job)
-                    self._notify_finish(job)
                 else:
                     requeue.append(job.id)
             s.commit()
@@ -205,6 +224,31 @@ class JobManager:
                 return True
         return False
 
+    def resume(self, job_id: str) -> Job:
+        """Fehlgeschlagenen oder abgebrochenen Job ab dem letzten Checkpoint fortsetzen (gleiche Job-ID)."""
+        with session_scope() as s:
+            job = s.get(Job, job_id)
+            if not job:
+                raise ClipError(ErrorCode.NOT_FOUND, "Job nicht gefunden.")
+            if job.status not in ("error", "cancelled"):
+                raise ClipError(ErrorCode.CONFLICT, "Nur fehlgeschlagene oder abgebrochene Jobs lassen sich fortsetzen.")
+            job.status = "queued"
+            job.error = None
+            job.stage = "Wird fortgesetzt"
+            job.payload = {**(job.payload or {}), "_attempt": int((job.payload or {}).get("_attempt", 0)) + 1}
+            job.updated_at = datetime.now(UTC)
+            s.add(job)
+            s.commit()
+            s.refresh(job)
+        self._emit({"type": "job.created", "job": job.model_dump(mode="json")})
+        if self._loop:
+            self._loop.call_soon_threadsafe(self._schedule, job.id)
+        return job
+
+    def _retry_later(self, job_id: str, delay: float) -> None:
+        if self._loop:  # läuft im Event-Loop (aus _run)
+            self._loop.call_later(delay, self._schedule, job_id)
+
     def _schedule(self, job_id: str) -> None:
         task = asyncio.ensure_future(self._run(job_id))
         self._tasks.add(task)
@@ -216,7 +260,7 @@ class JobManager:
             if not job or job.status != "queued":
                 return
             kind = job.kind
-        async with self._sems[kind]:
+        async with self._sems.setdefault(kind, asyncio.Semaphore(self.limits.get(kind, 1))):
             with session_scope() as s:
                 job = s.get(Job, job_id)
                 if not job or job.status != "queued":
@@ -237,6 +281,9 @@ class JobManager:
             except ClipError as e:
                 status, error = "error", e.to_dict()
                 log.warning("Job %s (%s) fehlgeschlagen: %s %s", job_id, kind, e.code, e.message)
+                retries = int(ctx.payload.get("_retries", 0))
+                if e.code in TRANSIENT and retries < MAX_RETRIES and not ctx.cancel_event.is_set():
+                    status = "retry"
             except Exception as e:
                 if ctx.cancel_event.is_set():
                     status, error = "cancelled", ClipError(ErrorCode.CANCELLED, "Abgebrochen.").to_dict()
@@ -247,6 +294,23 @@ class JobManager:
                     log.exception("Job %s (%s) abgestürzt", job_id, kind)
             finally:
                 self._running.pop(job_id, None)
+            if status == "retry":
+                delay = RETRY_DELAYS[min(int(ctx.payload.get("_retries", 0)), len(RETRY_DELAYS) - 1)]
+                with session_scope() as s:
+                    job = s.get(Job, job_id)
+                    assert job
+                    job.status = "queued"
+                    job.stage = f"Netzwerkfehler – neuer Versuch in {delay} s"
+                    job.payload = {**(job.payload or {}), "_retries": int(ctx.payload.get("_retries", 0)) + 1,
+                                   "_attempt": ctx.attempt + 1}
+                    job.updated_at = datetime.now(UTC)
+                    s.add(job)
+                    s.commit()
+                    s.refresh(job)
+                self._emit({"type": "job.progress", "id": job_id, "kind": kind, "project_id": job.project_id,
+                            "ref_id": job.ref_id, "progress": job.progress, "stage": job.stage})
+                self._retry_later(job_id, delay)
+                return
             with session_scope() as s:
                 job = s.get(Job, job_id)
                 assert job

@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Captions, Download, FolderOpen, Gauge, Library, Link2, Pencil, RefreshCw, Trash2, X } from "lucide-react";
+import { Captions, Download, FolderOpen, Gauge, Library, Link2, Pencil, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "../../components/toasts";
 import { Button, Dialog, Progress, Segmented, Tip } from "../../components/ui";
-import { ViralityBadge, ViralityBreakdown } from "../../components/Virality";
+import { ViralityBadge, ViralityBreakdown, ViralityWhy } from "../../components/Virality";
 import { useMotion } from "../../design/motion";
 import { api } from "../../lib/api";
 import { fmtBytes, fmtRelative, fmtTime } from "../../lib/format";
@@ -133,7 +133,13 @@ export function LibraryPage() {
                     {e.status === "done" && e.thumb_path ? <img src={api.exportThumb(e.id)} alt="" loading="lazy" />
                       : <div style={{ display: "grid", placeItems: "center", height: "100%", padding: 16 }}>
                           {busy ? <div className="col" style={{ width: "100%" }}><Progress value={job?.progress ?? 0} indeterminate={!job} /><span className="subtle" style={{ fontSize: "var(--text-2xs)" }}>{job?.stage ?? "Wartet"}</span></div>
-                            : <span style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{e.error?.message ?? e.status}</span>}
+                            : <div className="col" style={{ alignItems: "center", gap: 8, textAlign: "center" }}>
+                                <span style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{e.status === "cancelled" ? "Abgebrochen" : e.error?.message ?? e.status}</span>
+                                <span role="button" tabIndex={0} className="btn sm primary" data-testid="resume-export"
+                                  onClick={(ev) => { ev.stopPropagation(); api.resumeExport(e.id).then(() => { toast.success("Export wird fortgesetzt", "Fertige Zwischenschritte werden übersprungen."); qc.invalidateQueries({ queryKey: ["exports"] }); }).catch((err) => toast.error(err)); }}>
+                                  <RotateCcw />Fortsetzen
+                                </span>
+                              </div>}
                         </div>}
                     <span className="badge">{e.aspect}</span>
                     {e.duration > 0 && <span className="badge duration tnum">{fmtTime(e.duration)}</span>}
@@ -143,6 +149,7 @@ export function LibraryPage() {
                     <strong style={{ fontSize: "var(--text-sm)" }}>{e.title}</strong>
                     <span className="subtle" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.project_title}</span>
                     <span className="subtle">{e.status === "done" ? `${e.width}×${e.height} · ${fmtBytes(e.size_bytes)} · ` : ""}{fmtRelative(e.created_at)}</span>
+                    {e.status === "done" && <ViralityWhy info={e.virality_info} max={1} />}
                     {e.published.some((p) => p.views != null) && <span className="subtle tnum">{fmtViews(e.published.reduce((s, p) => s + (p.views ?? 0), 0))} echte Aufrufe</span>}
                   </div>
                 </motion.button>
@@ -171,7 +178,7 @@ export function LibraryPage() {
             </div>
               </div>
               <div className="lib-side col">
-            {openNow && "score" in openNow.virality_info && <div className="opt-group"><span className="eyebrow">Viralität</span><ViralityBreakdown info={openNow.virality_info as ViralityInfo} /></div>}
+            {openNow && "score" in openNow.virality_info && <div className="opt-group"><span className="eyebrow">Viralität – Begründung</span><ViralityBreakdown info={openNow.virality_info as ViralityInfo} /></div>}
             <PostCopy clip={clipQ.data?.find((c) => c.id === open.clip_id)} />
             {openNow && <PublishedSection ex={openNow} />}
               </div>

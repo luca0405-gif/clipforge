@@ -3,7 +3,7 @@ import type {
   CaptionCatalog,
   CaptionOpts,
   Analysis, ApiErrorBody, AudioData, Calibration, Clip, Export, ExportSettings, Job, LiveSession, PostText, Project,
-  Rect, Settings, SystemReport, Transcript, Watch,
+  Rect, Settings, StorageUsage, CleanupResult, SystemReport, Transcript, Watch,
 } from "./types";
 
 export class ApiError extends Error {
@@ -53,6 +53,7 @@ export const api = {
     req<Project>("POST", "/projects", { url, auto_analyze: autoAnalyze, analyze_options: opts }),
   deleteProject: (id: string) => req<void>("DELETE", `/projects/${id}`),
   retryProject: (id: string) => req<Job>("POST", `/projects/${id}/retry`),
+  restoreMedia: (id: string) => req<Job>("POST", `/projects/${id}/restore-media`),
   analyze: (id: string, opts: Record<string, unknown>) => req<Job>("POST", `/projects/${id}/analyze`, opts),
   audio: (id: string) => req<AudioData>("GET", `/projects/${id}/audio`),
   transcript: (id: string) => req<Transcript>("GET", `/projects/${id}/transcript`),
@@ -70,6 +71,7 @@ export const api = {
   exportClip: (id: string, s: ExportSettings) => req<Export>("POST", `/clips/${id}/export`, s),
 
   exports: (projectId?: string) => req<Export[]>("GET", `/exports${projectId ? `?project_id=${projectId}` : ""}`),
+  resumeExport: (id: string) => req<Job>("POST", `/exports/${id}/resume`),
   deleteExport: (id: string) => req<void>("DELETE", `/exports/${id}`),
   openFolder: (id: string) => req<{ folder: string }>("POST", `/exports/${id}/open-folder`),
   exportFile: (id: string, download = false) => (DEMO ? demoMedia.exportFile(id) : `/api/exports/${id}/file${download ? "?download=true" : ""}`),
@@ -101,6 +103,9 @@ export const api = {
 
   jobs: (active = false) => req<Job[]>("GET", `/jobs?active=${active}`),
   cancelJob: (id: string) => req<{ cancelled: boolean }>("POST", `/jobs/${id}/cancel`),
+  resumeJob: (id: string) => req<Job>("POST", `/jobs/${id}/resume`),
+  storage: () => req<StorageUsage>("GET", "/storage"),
+  cleanup: (dryRun = false) => req<CleanupResult>("POST", `/storage/cleanup?dry_run=${dryRun}`),
 
   live: () => req<LiveSession[]>("GET", "/live"),
   liveStart: (url: string, buffer_minutes: number) => req<LiveSession>("POST", "/live", { url, buffer_minutes }),

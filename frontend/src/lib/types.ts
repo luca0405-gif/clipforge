@@ -15,7 +15,7 @@ export type Project = {
   fps: number;
   status: "ingesting" | "ready" | "analyzing" | "analyzed" | "error";
   error: ApiErrorBody | null;
-  meta: { chapters?: Chapter[]; heatmap?: unknown[]; start_hint?: number | null; max_height?: number };
+  meta: { chapters?: Chapter[]; heatmap?: unknown[]; start_hint?: number | null; max_height?: number; source_removed_at?: string };
   has_proxy: boolean;
   has_transcript: boolean;
   has_analysis: boolean;
@@ -88,11 +88,40 @@ export type ExportSettings = {
   encoder_mode: "auto" | "gpu" | "cpu";
 };
 
+export type ViralityFactor = {
+  key: string;
+  label: string;
+  /** Messwert 0..1, null = Signal fehlt */
+  value: number | null;
+  /** effektives Gewicht 0..1 (Summe = 1) */
+  weight: number;
+  /** Anteil am Score in Punkten (Summe = Score) */
+  points: number;
+  max_points: number;
+  detail: string;
+  effect: "pro" | "neutral" | "con" | "missing";
+};
+
 export type ViralityInfo = {
   score: number;
-  parts: Partial<Record<"audience" | "hook" | "intensity" | "peak" | "payoff" | "length" | "speech", number>>;
+  parts: Partial<Record<"audience" | "hook" | "intensity" | "emotion" | "peak" | "payoff" | "length" | "speech", number>>;
   strengths: string[];
   weaknesses: string[];
+  factors?: ViralityFactor[];
+  summary?: string;
+  details?: Record<string, string>;
+};
+
+export type StorageUsage = {
+  sources: number; analysis: number; exports: number; cache: number; live: number; models: number; total: number;
+  disk_free: number; disk_total: number; reclaimable: number; reclaimable_by_kind: Record<string, number>;
+  rules: { cleanup_auto: boolean; keep_sources_days: number; temp_max_age_hours: number; storage_limit_gb: number };
+  last_run: { at: string; freed_bytes: number; count: number } | null;
+};
+
+export type CleanupResult = {
+  dry_run: boolean; freed_bytes: number; count: number; by_kind: Record<string, number>;
+  items: { path: string; bytes: number; kind: string; reason: string }[];
 };
 
 export type PostText = { title: string; description: string; hashtags: string[]; source: string; note?: string };

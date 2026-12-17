@@ -15,12 +15,25 @@ import numpy as np
 
 from .signals import HYPE_WORDS, loudness_signal
 
-WEIGHTS = {"audience": 0.24, "hook": 0.22, "intensity": 0.18, "peak": 0.1, "payoff": 0.1, "length": 0.1,
-           "speech": 0.06}
-LABELS = {"audience": "Zuschauer-Signal", "hook": "Starker Einstieg", "intensity": "Durchgehend intensiv",
-          "peak": "Großer Höhepunkt", "payoff": "Klarer Payoff", "length": "Ideale Länge", "speech": "Viel Sprache"}
+WEIGHTS = {"audience": 0.22, "hook": 0.21, "intensity": 0.16, "emotion": 0.08, "peak": 0.09, "payoff": 0.09,
+           "length": 0.09, "speech": 0.06}
+# Name des Faktors in der Begründung
+FACTORS = {"audience": "Chat-Hype / Zuschauer", "hook": "Hook (erste 3 s)", "intensity": "Intensität",
+           "emotion": "Emotion / Lacher", "peak": "Höhepunkt", "payoff": "Payoff", "length": "Länge",
+           "speech": "Tempo"}
+LABELS = {"audience": "Chat-Hype", "hook": "Starker Einstieg", "intensity": "Durchgehend intensiv",
+          "emotion": "Viel Emotion", "peak": "Großer Höhepunkt", "payoff": "Klarer Payoff", "length": "Ideale Länge",
+          "speech": "Hohes Tempo"}
 WEAK = {"audience": "Wenig Zuschauer-Reaktion", "hook": "Schwacher Einstieg", "intensity": "Wenig Intensität",
-        "peak": "Kein klarer Höhepunkt", "payoff": "Payoff fehlt", "length": "Ungünstige Länge", "speech": "Wenig Sprache"}
+        "emotion": "Wenig Emotion", "peak": "Kein klarer Höhepunkt", "payoff": "Payoff fehlt",
+        "length": "Ungünstige Länge", "speech": "Wenig Sprache"}
+# Warum ein Signal fehlen kann (dann wird sein Gewicht auf die übrigen Faktoren verteilt)
+MISSING = {"audience": "Kein Chat und keine „Meistgesehen“-Kurve verfügbar",
+           "emotion": "Kein Transkript – Lacher und Ausrufe nicht erkennbar",
+           "speech": "Kein Transkript", "hook": "Keine Analyse", "intensity": "Keine Analyse",
+           "peak": "Keine Analyse", "payoff": "Keine Analyse"}
+LAUGH = re.compile(r"\b(ha(ha)+|hehe+|lol|lmao|xd+|kek\w*|lul\w*)\b|[(\[]\s*(lacht|lachen|gelächter|laughs?|"
+                   r"laughter)\s*[)\]]|😂|🤣", re.IGNORECASE)
 HOOK_SECONDS = 3.0
 _cache: dict = {"mtime": None, "weights": None}
 
@@ -85,6 +98,7 @@ def score_clip(start: float, end: float, curve: np.ndarray, audience: np.ndarray
     n = curve.size
     si, ei = int(max(0, start)), int(min(n, np.ceil(end)))
     parts: dict[str, float] = {"length": _length_fit(d)}
+    details: dict[str, str] = {"length": f"{d:.0f} s lang (ideal 15–40 s)"}
     if n and ei > si:
         seg = curve[si:ei]
         ref = float(np.percentile(curve, 97)) or float(curve.max()) or 1.0
@@ -96,33 +110,78 @@ def score_clip(start: float, end: float, curve: np.ndarray, audience: np.ndarray
         own = min(1.0, float(seg.max()) / ref)  # relative Werte zählen nur, wenn der Clip überhaupt Ausschläge hat
         parts["hook"] = float(np.clip(0.6 * hook.max() / ref + 0.4 * own * hook.max() / max(seg.max(), 1e-6), 0, 1))
         prominence = float(np.clip((seg.max() - np.median(seg)) / (0.3 * ref), 0, 1))
-        parts["payoff"] = _payoff(float(np.argmax(seg)) / max(1, seg.size - 1)) * prominence
+        rel = float(np.argmax(seg)) / max(1, seg.size - 1)
+        parts["payoff"] = _payoff(rel) * prominence
+        details["intensity"] = f"Stärkste 30 % des Clips bei {parts['intensity']:.0%} des Projekt-Spitzenwerts"
+        details["peak"] = f"Höhepunkt nach {int(np.argmax(seg))} s mit {parts['peak']:.0%} des Projekt-Spitzenwerts"
+        details["hook"] = f"Erste {HOOK_SECONDS:.0f} s erreichen {hook.max() / ref:.0%} des Spitzenwerts"
+        details["payoff"] = (f"Höhepunkt bei {rel:.0%} der Cliplänge"
+                             + (" – gut: Aufbau davor, Auflösung danach" if 0.35 <= rel <= 0.9 else
+                                " – zu früh, danach fällt der Clip ab" if rel < 0.35 else " – Clip endet im Höhepunkt")
+                             + ("" if prominence >= 0.6 else ", Ausschlag aber schwach"))
     if audience is not None and audience.size and np.any(audience):
         a = audience[si:min(audience.size, ei)]
         if a.size:
             parts["audience"] = float(np.clip(0.6 * a.max() + 0.4 * np.sort(a)[-max(1, a.size // 3):].mean(), 0, 1))
+            details["audience"] = f"Chat/„Meistgesehen“ erreicht {a.max():.0%} des Projekt-Höchstwerts"
     if segments:
         words = _words_in(segments, start, end)
         if words:
             wps = len(words) / d
             parts["speech"] = float(np.clip(wps / 2.2, 0, 1))
+            details["speech"] = f"{wps:.1f} Wörter pro Sekunde (ab 2,2 voll)"
+            text = " ".join(w["word"] for w in words)
+            laughs = len(LAUGH.findall(text))
+            hype = len(HYPE_WORDS.findall(text))
+            shouts = text.count("!")
+            # Lacher zählen doppelt; ~4 Ereignisse pro 30 s = volle Punktzahl
+            hits = 2 * laughs + hype + 0.5 * shouts
+            parts["emotion"] = float(np.clip(hits / (4 * d / 30), 0, 1))
+            found = [f"{laughs}× Lachen" if laughs else "", f"{hype}× Hype-Wort" if hype else "",
+                     f"{shouts}× Ausruf" if shouts else ""]
+            details["emotion"] = ", ".join(x for x in found if x) or "Keine Lacher, Ausrufe oder Hype-Wörter"
             first = " ".join(w["word"] for w in words if w["start"] <= start + HOOK_SECONDS)
             if first and (HYPE_WORDS.search(first) or _QUESTION.search(first)):
                 parts["hook"] = min(1.0, parts.get("hook", 0.5) + 0.15)  # gesprochener Hook (Frage/Ausruf)
-    return finalize(parts, weights)
+                details["hook"] = details.get("hook", "Einstieg") + f" + gesprochener Hook „{first[:40]}“"
+    return finalize(parts, weights, details)
 
 
-def finalize(parts: dict[str, float], weights: dict[str, float] | None = None) -> dict:
-    """Komponenten → Score 0–100 mit Stärken/Schwächen (auch für Neuberechnung nach Kalibrierung)."""
+def finalize(parts: dict[str, float], weights: dict[str, float] | None = None,
+             details: dict[str, str] | None = None) -> dict:
+    """Komponenten → Score 0–100 mit Stärken/Schwächen und Begründung (auch für Neuberechnung nach Kalibrierung).
+
+    factors: pro Faktor Messwert (0..1), effektives Gewicht, Punkte am Score (Summe = Score), Messdetail und
+    Einordnung (treibt/neutral/bremst). Fehlende Signale stehen mit Grund und Gewicht 0 in der Liste.
+    """
     weights = weights or current_weights()
+    parts = {k: v for k, v in parts.items() if k in weights}
+    details = details or {}
     wsum = sum(weights[k] for k in parts)
     total = sum(weights[k] * v for k, v in parts.items()) / wsum if wsum else 0.0
     # Spreizung: mittelmäßige Clips landen im Mittelfeld, nur echte Treffer über 80
     value = round(100 * float(np.clip(total, 0, 1)) ** 1.15, 1)
     strengths = [LABELS[k] for k, v in sorted(parts.items(), key=lambda kv: -kv[1] * weights[kv[0]]) if v >= 0.75][:3]
     weak = [WEAK[k] for k, v in parts.items() if v < 0.4]
+    factors = []
+    for k, w in weights.items():
+        if k in parts:
+            eff = w / wsum
+            v = parts[k]
+            pts = value * (eff * v / total) if total else 0.0
+            factors.append({"key": k, "label": FACTORS.get(k, k), "value": round(v, 3), "weight": round(eff, 3),
+                            "points": round(pts, 1), "max_points": round(100 * eff, 1), "detail": details.get(k, ""),
+                            "effect": "pro" if v >= 0.7 else "con" if v < 0.4 else "neutral"})
+        else:
+            factors.append({"key": k, "label": FACTORS.get(k, k), "value": None, "weight": 0.0, "points": 0.0,
+                            "max_points": 0.0, "detail": MISSING.get(k, "Nicht verfügbar"), "effect": "missing"})
+    factors.sort(key=lambda f: (f["effect"] == "missing", -f["points"]))
+    pro = [f["label"] for f in factors if f["effect"] == "pro"][:2]
+    con = [f["label"] for f in factors if f["effect"] == "con"][:2]
+    summary = ("Treiber: " + " und ".join(pro) if pro else "Kein Faktor sticht heraus") + (
+        "; bremst: " + " und ".join(con) if con else "") + "."
     return {"score": value, "parts": {k: round(v, 3) for k, v in parts.items()}, "strengths": strengths,
-            "weaknesses": weak}
+            "weaknesses": weak, "factors": factors, "details": details, "summary": summary}
 
 
 class ProjectSignals:
@@ -149,3 +208,17 @@ class ProjectSignals:
 
     def score(self, start: float, end: float) -> dict:
         return score_clip(start, end, self.curve, self.audience, self.segments)
+
+
+def explain(info: dict | None, score: float | None = None) -> dict:
+    """Ältere Bewertungen ohne Begründung nachträglich erklären; Punkte passen zum gespeicherten Score."""
+    info = dict(info or {})
+    if info.get("factors") or not info.get("parts"):
+        return info
+    r = finalize(info["parts"], details=info.get("details"))
+    target = score if score is not None else info.get("score", r["score"])
+    if r["score"] and target != r["score"]:
+        f = target / r["score"]
+        for x in r["factors"]:
+            x["points"] = round(x["points"] * f, 1)
+    return {**info, "factors": r["factors"], "summary": r["summary"]}

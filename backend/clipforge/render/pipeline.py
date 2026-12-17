@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -101,6 +102,20 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
     return res["segments"]
 
 
+def _checkpoint(work: Path, name: str, key: Any, fn: Callable[[], Any]) -> Any:
+    """Zwischenergebnis im Export-Ordner sichern: ein fortgesetzter Render überspringt erledigte Schritte."""
+    f = work / f"ckpt_{name}.json"
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+        if data.get("key") == key:
+            return data["value"]
+    except (OSError, ValueError):
+        pass
+    value = fn()
+    f.write_text(json.dumps({"key": key, "value": value}), encoding="utf-8")
+    return value
+
+
 def _fps_value(s: str) -> float:
     n, _, d = s.partition("/")
     return float(n) / float(d or 1)
@@ -129,8 +144,9 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
         pdir = project_dir(project.id)
         tsrc = pdir / "proxy.mp4" if (pdir / "proxy.mp4").exists() else Path(project.url)
         pinfo = probe(tsrc)
-        tr = track_faces(tsrc, clip.start, clip.end, pinfo["width"], pinfo["height"],
-                         on_progress=ctx.sub(0.04, 0.15, "Gesichter werden verfolgt"), check_cancel=ctx.check_cancel)
+        tr = _checkpoint(work, "track", [clip.start, clip.end], lambda: track_faces(
+                         tsrc, clip.start, clip.end, pinfo["width"], pinfo["height"],
+                         on_progress=ctx.sub(0.04, 0.15, "Gesichter werden verfolgt"), check_cancel=ctx.check_cancel))
         spec.track = tr["keyframes"]
 
     # Untertitel
@@ -138,7 +154,8 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
     groups: list[dict] = []
     if style:
         ctx.progress(0.15, "Untertitel werden vorbereitet")
-        segments = _clip_transcript(project, clip, ctx, 0.15, 0.3)
+        segments = _checkpoint(work, "transcript", [clip.start, clip.end],
+                               lambda: _clip_transcript(project, clip, ctx, 0.15, 0.3))
         groups = group_words(segments, clip.start, clip.end, style)
         if groups:
             gbox = glass_box(groups, style, ow, oh)
@@ -209,7 +226,8 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
         measured = None
         if normalize:
             ctx.progress(0.28, "Lautheit wird gemessen")
-            measured = _measure_loudness(src["inputs"][a_idx], clip.start, duration, ctx)
+            measured = _checkpoint(work, "loudness", [clip.start, duration],
+                                   lambda: _measure_loudness(src["inputs"][a_idx], clip.start, duration, ctx))
         graph.append(builder.audio_chain(f"[{a_idx}:a]", "[aout]", duration, normalize, measured,
                                          soxr="soxr" in filters))
 
@@ -222,10 +240,16 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
     args += ["-t", f"{duration:.3f}", *builder.encoder_args(quality, encoder, _fps_value(out_fps)), "-metadata", f"title={export.title}",
              "out.tmp.mp4"]
     (work / "ffmpeg_args.json").write_text(json.dumps(args, indent=1), encoding="utf-8")
-    ctx.progress(0.3, f"Rendering {ow}×{oh} ({encoder})")
-    run_ffmpeg(args, duration=duration, ctx=ctx, on_progress=ctx.sub(0.3, 0.97), cwd=work,
-               error_msg="Rendering fehlgeschlagen.")
-    (work / "out.tmp.mp4").replace(out)
+    done_key = json.dumps(args, sort_keys=True)
+    marker = work / "ckpt_render.txt"
+    if ctx.attempt and out.exists() and marker.exists() and marker.read_text(encoding="utf-8") == done_key:
+        ctx.progress(0.95, "Video war schon fertig gerendert")
+    else:
+        ctx.progress(0.3, f"Rendering {ow}×{oh} ({encoder})")
+        run_ffmpeg(args, duration=duration, ctx=ctx, on_progress=ctx.sub(0.3, 0.97), cwd=work,
+                   error_msg="Rendering fehlgeschlagen.")
+        (work / "out.tmp.mp4").replace(out)
+        marker.write_text(done_key, encoding="utf-8")
 
     ctx.progress(0.97, "Vorschaubild")
     thumb = work / "thumb.jpg"

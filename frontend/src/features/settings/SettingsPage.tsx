@@ -6,6 +6,7 @@ import { toast } from "../../components/toasts";
 import { Button, Field, Slider, Switch } from "../../components/ui";
 import { api } from "../../lib/api";
 import type { Settings } from "../../lib/types";
+import { StorageCard } from "./StorageCard";
 
 const SELECTS: Record<string, { label: string; options: [string, string][] }> = {
   quality: { label: "Standard-Qualität", options: [["max", "Maximal (NVENC p7 Zwei-Pass bzw. x264 slow CRF 16)"], ["high", "Hoch (GPU, CQ 19)"], ["fast", "Schnell"]] },
@@ -95,6 +96,8 @@ export function SettingsPage() {
           </Field>
           <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}>Speichern</Button>
         </section>
+
+        <StorageCard draft={draft} setDraft={setDraft} onSave={() => save.mutate()} saving={save.isPending} />
       </div>
     </div>
   );

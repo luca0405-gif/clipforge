@@ -52,15 +52,35 @@ Jeder Clip – automatisch gefunden oder manuell angelegt – bekommt einen Scor
 
 | Komponente | Gewicht | Was zählt |
 |---|---|---|
-| Zuschauer-Signal | 24 % | YouTube „Meistgesehen“, Twitch-Chat-Spikes im Clip |
-| Hook | 22 % | Ausschlag in den ersten 3 s; Bonus für gesprochene Frage/Ausruf am Anfang |
-| Intensität | 18 % | oberstes Drittel des Highlight-Signals über die ganze Länge |
-| Höhepunkt | 10 % | stärkster Moment im Clip relativ zum ganzen Video |
-| Payoff | 10 % | Höhepunkt zwischen 35 % und 90 % (Aufbau davor, kurze Auflösung danach) |
-| Länge | 10 % | 15–40 s ideal, länger sinkt die Durchsehrate |
-| Sprache | 6 % | Wörter pro Sekunde (Untertitel halten Zuschauer) |
+| Chat-Hype / Zuschauer | 22 % | YouTube „Meistgesehen“, Twitch-Chat-Spikes im Clip |
+| Hook | 21 % | Ausschlag in den ersten 3 s; Bonus für gesprochene Frage/Ausruf am Anfang |
+| Intensität | 16 % | oberstes Drittel des Highlight-Signals über die ganze Länge |
+| Emotion / Lacher | 8 % | Lachen (haha, lol, xD, KEKW, „[Lachen]“ …), Hype-Wörter und Ausrufe im Transkript |
+| Höhepunkt | 9 % | stärkster Moment im Clip relativ zum ganzen Video |
+| Payoff | 9 % | Höhepunkt zwischen 35 % und 90 % (Aufbau davor, kurze Auflösung danach) |
+| Länge | 9 % | 15–40 s ideal, länger sinkt die Durchsehrate |
+| Tempo | 6 % | Wörter pro Sekunde (Untertitel halten Zuschauer) |
 
 Fehlende Signale (z. B. kein Chat bei YouTube) werden aus der Gewichtung herausgenommen. Ab 75 gilt ein Clip als „heiß“ (Flammen-Badge).
+
+**Begründung:** Jeder Score wird erklärt. In der Clip-Liste stehen die zwei stärksten Treiber mit ihren Punkten und der größte Bremser („Hook +13“, „Länge“). Ein Klick darauf öffnet im Editor (Tab *Upload*) und in der Bibliothek die vollständige Aufschlüsselung: pro Faktor Messwert, Gewichtung, Punkte am Score (die Punkte ergeben zusammen genau den Score) und das Messdetail, z. B. „Erste 3 s erreichen 82 % des Spitzenwerts“ oder „5 Lacher, 3 Hype-Wörter in 24 s“. Fehlende Signale stehen ausgegraut mit Grund dabei. Bewertungen aus älteren Versionen werden beim Öffnen einmalig neu berechnet.
+
+### Stabilität: Fortsetzen nach Abbruch
+
+- **Neustart/Absturz:** Jobs, die beim Beenden liefen, werden beim nächsten Start automatisch fortgesetzt (höchstens 2-mal, danach per „Fortsetzen“).
+- **Netzwerkfehler:** Download- und Netzwerkfehler werden nach 15 s und 60 s automatisch erneut versucht.
+- **Fortsetzen von Hand:** Abgebrochene oder fehlgeschlagene Jobs bleiben 24 h im Aufgaben-Dock, zusätzlich gibt es „Fortsetzen“ an Projektkarten und Exporten in der Bibliothek.
+- **Zwischenstände:** Downloads laufen über yt-dlp-Teildateien weiter, eine vollständige Arbeitskopie wird nicht neu geladen. Die Transkription speichert alle 20 s und macht ab dem letzten fertigen Satz weiter. Szenen, Gesichtsverfolgung, Clip-Transkript, Lautheitsmessung und der fertige Render werden als Checkpoints gespeichert und beim Fortsetzen übersprungen.
+
+### Speicher aufräumen
+
+Einstellungen → *Speicher* zeigt die Belegung (Quellvideos, Exporte, Analyse, Modelle, Cache) und räumt automatisch auf (beim Start und alle 6 h, abschaltbar):
+
+- Zwischendateien abgebrochener Jobs (`*.part`, `out.tmp.mp4`, Resume-WAVs) nach 24 h, Render-Zwischenstände fertiger Exporte, Reste gelöschter Projekte, Vorschau-Cache nach 7 Tagen, alte Live-Puffer.
+- Arbeitskopien (Quellvideos) von Projekten, die 14 Tage nicht benutzt wurden (einstellbar, 0 = nie).
+- Optionales Speicherlimit: darüber werden die am längsten unbenutzten Quellvideos zuerst gelöscht.
+
+Fertige Exporte, Analyse, Transkript, Clips und Scores bleiben immer erhalten, eigene lokale Dateien werden nie angefasst. Eine gelöschte Arbeitskopie holt „Quelle neu laden“ im Projekt zurück. „Vorschau“ zeigt vorher, was gelöscht würde.
 
 ### Score-Feedback (Kalibrierung mit echten Aufrufen)
 

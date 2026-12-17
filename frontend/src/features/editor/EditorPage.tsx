@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Clapperboard, FileText, Rocket, RotateCcw, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, Clapperboard, DownloadCloud, FileText, HardDrive, Rocket, RotateCcw, Send, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "../../components/toasts";
@@ -60,7 +60,8 @@ export function EditorPage() {
     onError: (e) => toast.error(e),
   });
   const analyze = useMutation({ mutationFn: () => api.analyze(id, { transcribe: true }), onError: (e) => toast.error(e) });
-  const retry = useMutation({ mutationFn: () => api.retryProject(id), onSuccess: () => project.refetch() });
+  const retry = useMutation({ mutationFn: () => api.retryProject(id), onSuccess: () => project.refetch(), onError: (e) => toast.error(e) });
+  const restore = useMutation({ mutationFn: () => api.restoreMedia(id), onSuccess: () => project.refetch(), onError: (e) => toast.error(e) });
   const remove = useMutation({ mutationFn: () => api.deleteProject(id), onSuccess: () => { qc.invalidateQueries({ queryKey: ["projects"] }); nav("/projects"); } });
 
   // Regionen-Änderungen gebündelt speichern
@@ -105,7 +106,14 @@ export function EditorPage() {
         <div className="card glass refract col" style={{ gap: "var(--space-4)", maxWidth: 720, margin: "10vh auto 0", width: "100%" }}>
           <div className="row"><Clapperboard size={20} /><h2 className="grow">{p.title || "Import"}</h2></div>
           {p.status === "error" && p.error ? (
-            <ErrorBox error={p.error} action={<Button size="sm" onClick={() => retry.mutate()}><RotateCcw />Erneut</Button>} />
+            <ErrorBox error={p.error} action={<Button size="sm" onClick={() => retry.mutate()} data-testid="resume-project"><RotateCcw />Fortsetzen</Button>} />
+          ) : p.meta.source_removed_at && !job ? (
+            <>
+              <div className="notice" data-testid="source-removed"><HardDrive size={18} />
+                <span className="grow">Die Arbeitskopie wurde beim automatischen Aufräumen entfernt, um Speicher zu sparen. Analyse, Clips, Scores und Exporte sind erhalten.</span>
+              </div>
+              <Button variant="primary" onClick={() => restore.mutate()} disabled={restore.isPending} data-testid="restore-media"><DownloadCloud />Quelle neu laden</Button>
+            </>
           ) : (
             <>
               <Progress value={job?.progress ?? 0} indeterminate={!job || job.status === "queued"} />
@@ -145,7 +153,7 @@ export function EditorPage() {
         </div>
         <div className="inspector-body">
           {tab === "clips" && (
-            <ClipList project={p} clips={clips.data ?? []} analyzing={analyzing} onAnalyze={() => analyze.mutate()}
+            <ClipList project={p} clips={clips.data ?? []} analyzing={analyzing} onAnalyze={() => analyze.mutate()} onExplain={() => setTab("upload")}
               onCreate={() => createClip.mutate()}
               onRename={(cid, title) => api.updateClip(cid, { title }).then(invalidateClips).catch((e) => toast.error(e))}
               onDelete={(cid) => api.deleteClip(cid).then(() => { if (useEditor.getState().selectedId === cid) useEditor.setState({ selectedId: null }); invalidateClips(); }).catch((e) => toast.error(e))} />

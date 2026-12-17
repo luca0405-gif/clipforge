@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlmodel import Session, col, select
 
 from ..analysis.faces import suggest_facecam, track_faces
-from ..analysis.virality import ProjectSignals
+from ..analysis.virality import ProjectSignals, explain
 from ..core.config import get_settings
 from ..core.errors import ClipError, ErrorCode
 from ..core.paths import project_dir
@@ -192,7 +192,28 @@ def retry_project(pid: str, s: Session = Depends(get_session)) -> Job:
     p.status, p.error = "ingesting", None
     s.add(p)
     s.commit()
+    # Letzten abgebrochenen Import/Analyse-Job fortsetzen (Download, Transkript etc. laufen ab dem Checkpoint weiter)
+    last = s.exec(select(Job).where(Job.project_id == pid, col(Job.kind).in_(["ingest", "analyze"]))
+                  .order_by(col(Job.created_at).desc())).first()
+    if last and last.status in ("error", "cancelled"):
+        p.status = "analyzing" if last.kind == "analyze" else "ingesting"
+        s.add(p)
+        s.commit()
+        return manager.resume(last.id)
+    s.commit()
     return manager.submit("ingest", pid, {"auto_analyze": True})
+
+
+@router.post("/projects/{pid}/restore-media")
+def restore_media(pid: str, s: Session = Depends(get_session)) -> Job:
+    """Arbeitskopie neu laden, nachdem das Aufräumen sie gelöscht hat. Analyse und Clips bleiben erhalten."""
+    p = _get(s, Project, pid)
+    if p.has_proxy and proxy_path(p).exists():
+        raise ClipError(ErrorCode.CONFLICT, "Die Arbeitskopie ist vorhanden.")
+    p.status, p.error = "ingesting", None
+    s.add(p)
+    s.commit()
+    return manager.submit("ingest", pid, {"auto_analyze": False, "restore": True})
 
 
 @router.get("/projects/{pid}/media")
@@ -256,7 +277,19 @@ def detect_facecam(pid: str, body: dict, s: Session = Depends(get_session)) -> d
 @router.get("/projects/{pid}/clips")
 def list_clips(pid: str, sort: str = "virality", s: Session = Depends(get_session)) -> list[Clip]:
     order = [col(Clip.virality).desc(), col(Clip.start)] if sort == "virality" else [col(Clip.start)]
-    return list(s.exec(select(Clip).where(Clip.project_id == pid).order_by(*order)).all())
+    clips = list(s.exec(select(Clip).where(Clip.project_id == pid).order_by(*order)).all())
+    stale = [c for c in clips if c.virality_info and not c.virality_info.get("factors")]
+    if stale:  # Bewertungen aus älteren Versionen einmalig mit Begründung neu berechnen
+        sig = ProjectSignals(project_dir(pid))
+        for c in stale:
+            r = sig.score(c.start, c.end) if sig.curve.size else explain(c.virality_info, c.virality)
+            c.virality, c.virality_info = r["score"] if sig.curve.size else c.virality, r
+            s.add(c)
+            _sync_exports(s, c)
+        s.commit()
+        if sort == "virality":
+            clips.sort(key=lambda c: (-c.virality, c.start))
+    return clips
 
 
 def _rate(c: Clip) -> None:
@@ -385,7 +418,8 @@ def list_exports(project_id: str | None = None, sort: str = "virality",
         q = q.where(Export.project_id == project_id)
     exports = s.exec(q).all()
     titles = {p.id: p.title for p in s.exec(select(Project)).all()}
-    return [{**e.model_dump(mode="json"), "project_title": titles.get(e.project_id, "")} for e in exports]
+    return [{**e.model_dump(mode="json"), "virality_info": explain(e.virality_info, e.virality),
+             "project_title": titles.get(e.project_id, "")} for e in exports]
 
 
 def _export_file(e: Export, kind: str) -> Path:
@@ -453,6 +487,47 @@ def list_jobs(active: bool = False, limit: int = 50, s: Session = Depends(get_se
 @router.post("/jobs/{jid}/cancel")
 def cancel_job(jid: str) -> dict:
     return {"cancelled": manager.cancel(jid)}
+
+
+@router.post("/jobs/{jid}/resume")
+def resume_job(jid: str, s: Session = Depends(get_session)) -> Job:
+    """Abgebrochenen/fehlgeschlagenen Job ab dem letzten Zwischenstand fortsetzen."""
+    job = _get(s, Job, jid)
+    if job.kind == "render" and job.ref_id:
+        return resume_export(job.ref_id, s)
+    if job.project_id and job.kind in ("ingest", "analyze"):
+        p = s.get(Project, job.project_id)
+        if p:
+            p.status, p.error = ("analyzing" if job.kind == "analyze" else "ingesting"), None
+            s.add(p)
+            s.commit()
+    return manager.resume(jid)
+
+
+@router.post("/exports/{eid}/resume")
+def resume_export(eid: str, s: Session = Depends(get_session)) -> Job:
+    e = _get(s, Export, eid)
+    if e.status not in ("error", "cancelled"):
+        raise ClipError(ErrorCode.CONFLICT, "Nur fehlgeschlagene oder abgebrochene Exporte lassen sich fortsetzen.")
+    e.status, e.error = "queued", None
+    s.add(e)
+    s.commit()
+    return manager.resume(e.job_id)
+
+
+# ------------------------------------------------------------------------------------------------ Speicher
+@router.get("/storage")
+async def storage_usage() -> dict:
+    from ..system import cleanup
+
+    return await asyncio.to_thread(cleanup.usage)
+
+
+@router.post("/storage/cleanup")
+async def storage_cleanup(dry_run: bool = False) -> dict:
+    from ..system import cleanup
+
+    return await asyncio.to_thread(cleanup.run, dry_run)
 
 
 # --------------------------------------------------------------------------------------------------- Live

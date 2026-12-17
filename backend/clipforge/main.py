@@ -21,6 +21,7 @@ from .jobs.handlers import register_all
 from .jobs.manager import manager
 from .live.recorder import live_manager
 from .live.watcher import watcher
+from .system.cleanup import janitor
 
 log = logging.getLogger("clipforge")
 
@@ -45,9 +46,11 @@ async def lifespan(app: FastAPI):
     if not os.environ.get("CLIPFORGE_NO_BACKGROUND"):
         watcher.start()
         stats_refresher.start()
+        janitor.start()
     yield
     await watcher.stop()
     await stats_refresher.stop()
+    await janitor.stop()
     await manager.stop()
     live_manager.stop_all()
 

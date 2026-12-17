@@ -324,3 +324,42 @@
   .export-cta { bottom: 76px; }
 }
 .demo-badge { font-size: var(--text-2xs); font-weight: var(--weight-semibold); padding: 3px 9px; border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent-strong); white-space: nowrap; }
+
+/* Viralitäts-Begründung */
+.viral-why { display: flex; flex-wrap: wrap; gap: 4px; }
+.why-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--radius-pill);
+  font-size: var(--text-2xs); background: color-mix(in srgb, var(--fg) 5%, transparent); color: var(--fg-muted); }
+.why-chip svg { width: 12px; height: 12px; }
+.why-chip b { font-weight: var(--weight-semibold); }
+.why-chip.pro { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
+.why-chip.con { color: var(--warning); background: color-mix(in srgb, var(--warning) 11%, transparent); }
+.viral-factors { display: flex; flex-direction: column; gap: 6px; }
+.viral-factor { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--fg) 4%, transparent); font-size: var(--text-xs); }
+.viral-factor .ico { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.viral-factor .ico svg { width: 13px; height: 13px; }
+.viral-factor.pro .ico { color: var(--success); background: color-mix(in srgb, var(--success) 15%, transparent); }
+.viral-factor.con .ico { color: var(--warning); background: color-mix(in srgb, var(--warning) 15%, transparent); }
+.viral-factor.missing { opacity: .55; }
+.viral-factor .weight { color: var(--fg-subtle); font-size: var(--text-2xs); }
+.viral-factor .pts { min-width: 40px; text-align: right; font-weight: var(--weight-semibold); }
+.viral-factor.pro .pts { color: var(--success); }
+.viral-factor .bar { height: 4px; border-radius: 4px; background: var(--glass-border); overflow: hidden; }
+.viral-factor .bar div { height: 100%; background: linear-gradient(90deg, var(--accent), rgb(var(--ambient-2))); transform-origin: left; border-radius: inherit; }
+.viral-factor.con .bar div { background: var(--warning); }
+.viral-factor .detail { color: var(--fg-subtle); font-size: var(--text-2xs); line-height: 1.35; }
+
+/* Fortsetzen / Speicher */
+.job.failed .job-line strong { color: var(--danger); }
+.notice { display: flex; gap: var(--space-3); align-items: center; padding: 10px 14px; border-radius: var(--radius-lg); font-size: var(--text-sm);
+  background: color-mix(in srgb, var(--warning) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 30%, transparent); }
+.notice svg { flex: none; color: var(--warning); }
+.storage-bar { display: flex; height: 10px; border-radius: 10px; overflow: hidden; background: var(--glass-border); }
+.storage-bar span { height: 100%; }
+.storage-legend { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: var(--text-xs); }
+.storage-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.project-card .resume { margin-top: 6px; align-self: flex-start; display: inline-flex; gap: 6px; align-items: center; font-size: var(--text-xs);
+  color: var(--accent); font-weight: var(--weight-semibold); padding: 4px 10px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.project-card .resume svg { width: 13px; height: 13px; }
+.why-btn { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; }
+.why-btn:hover .why-chip { filter: brightness(1.15); }
