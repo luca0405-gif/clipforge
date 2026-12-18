@@ -41,7 +41,7 @@ def test_tonemap_runs(tmp_path):
     src = tmp_path / "hdr.mkv"
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
                     "testsrc2=s=320x180:r=30:d=0.5", "-pix_fmt", "yuv420p10le", "-c:v", "libx264",
-                    "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", str(src)],
+                    str(src)],  # bewusst ohne HDR-Tags: tonemap_chain setzt den Eingangs-Farbraum selbst
                    check=True)
     out = tmp_path / "sdr.mp4"
     graph = builder.tonemap_chain("[0:v]", "[t]") + ";[t]format=yuv420p[v]"

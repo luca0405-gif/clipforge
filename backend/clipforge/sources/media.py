@@ -57,8 +57,14 @@ _TIME_RE = re.compile(r"out_time_(?:us|ms)=(\d+)")
 
 def run_ffmpeg(args: list[str], *, duration: float, ctx: JobContext | None = None,
                on_progress: Callable[[float], None] | None = None, cwd: Path | None = None,
-               error_code: ErrorCode = ErrorCode.RENDER_FAILED, error_msg: str = "ffmpeg ist fehlgeschlagen.") -> None:
-    """Startet ffmpeg mit maschinenlesbarem Fortschritt (-progress pipe:1)."""
+               error_code: ErrorCode = ErrorCode.RENDER_FAILED, error_msg: str = "ffmpeg ist fehlgeschlagen.",
+               stall_timeout: float | None = 60.0) -> None:
+    """Startet ffmpeg mit maschinenlesbarem Fortschritt (-progress pipe:1).
+
+    Watchdog: Kommt stall_timeout Sekunden lang kein Fortschritt (weder Zeit noch Dateigröße wächst), wird ffmpeg
+    beendet und RENDER_STALLED gemeldet – der Aufrufer kann dann neu starten. Unter Windows blieb ffmpeg in
+    seltenen Fällen kurz vor dem Ende stehen und blockierte sonst die ganze Export-Warteschlange.
+    """
     cmd = [ffmpeg_path(), "-hide_banner", "-nostdin", "-y", "-progress", "pipe:1", "-nostats", "-loglevel", "error",
            *args]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd,
@@ -78,19 +84,46 @@ def run_ffmpeg(args: list[str], *, duration: float, ctx: JobContext | None = Non
 
     t = threading.Thread(target=drain, daemon=True)
     t.start()
+    import time
+
+    state = {"last": time.monotonic(), "mark": ("", ""), "stalled": False}
+    done = threading.Event()
+
+    def watchdog() -> None:
+        while not done.wait(2.0):
+            if stall_timeout and time.monotonic() - state["last"] > stall_timeout and proc.poll() is None:
+                state["stalled"] = True
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+                return
+
+    w = threading.Thread(target=watchdog, daemon=True)
+    w.start()
     assert proc.stdout
+    out_time = size = ""
     for line in proc.stdout:
-        m = _TIME_RE.match(line.strip())
-        if m and duration > 0:
-            frac = int(m.group(1)) / 1_000_000 / duration
-            if on_progress:
-                on_progress(min(frac, 1.0))
+        line = line.strip()
+        m = _TIME_RE.match(line)
+        if m:
+            out_time = m.group(1)
+            if duration > 0 and on_progress:
+                on_progress(min(int(out_time) / 1_000_000 / duration, 1.0))
+        elif line.startswith("total_size="):
+            size = line[11:]
+        if (out_time, size) != state["mark"]:
+            state["mark"], state["last"] = (out_time, size), time.monotonic()
         if ctx:
             ctx.check_cancel()
     proc.wait()
+    done.set()
     t.join(timeout=2)
     if ctx:
         ctx.check_cancel()
+    if state["stalled"]:
+        raise ClipError(ErrorCode.RENDER_STALLED, f"ffmpeg kam {int(stall_timeout or 0)} s lang nicht weiter.",
+                        "Wird automatisch neu gestartet; sonst „Fortsetzen“.", detail="".join(stderr_lines)[-4000:])
     if proc.returncode != 0:
         detail = "".join(stderr_lines)
         if "No space left" in detail:

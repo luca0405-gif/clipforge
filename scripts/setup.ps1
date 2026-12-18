@@ -1,4 +1,4 @@
-<#
+﻿<#
   ClipForge – Einrichtung unter Windows 10/11
   Prüft und installiert (per winget): uv, Node.js LTS, ffmpeg, Deno. Danach Backend- und Frontend-Abhängigkeiten.
   Aufruf:  powershell -ExecutionPolicy Bypass -File scripts\setup.ps1  [-Cuda] [-TwitchChat]
@@ -38,7 +38,7 @@ Pop-Location
 Write-Host "→ Frontend bauen …" -ForegroundColor Cyan
 Push-Location "$Root\frontend"
 corepack enable 2>$null
-if (Get-Command pnpm -ErrorAction SilentlyContinue) { pnpm install --frozen-lockfile; pnpm build } else { npm install; npm run build }
+if (Get-Command pnpm -ErrorAction SilentlyContinue) { pnpm install --frozen-lockfile; pnpm build } else { npx --yes pnpm@10 install --frozen-lockfile; npx --yes pnpm@10 build }
 Pop-Location
 
 if ($TwitchChat) {

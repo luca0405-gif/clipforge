@@ -296,9 +296,16 @@ def sharpen_filter(factor: float) -> str | None:
 HDR_TRANSFERS = {"smpte2084", "arib-std-b67"}
 
 
-def tonemap_chain(in_label: str, out_label: str) -> str:
-    """HDR (PQ/HLG, BT.2020) → SDR BT.709 per Hable-Tonemapping, damit Farben nach dem Upload nicht ausgewaschen sind."""
-    return (f"{in_label}zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,"
+def tonemap_chain(in_label: str, out_label: str, transfer: str = "smpte2084") -> str:
+    """HDR (PQ/HLG, BT.2020) → SDR BT.709 per Hable-Tonemapping, damit Farben nach dem Upload nicht ausgewaschen sind.
+
+    Eingangs-Farbraum wird explizit gesetzt: ffmpeg 9 reicht die Farbangaben aus dem Container nicht immer bis
+    zu den Frames durch, zscale bräche dann mit „no path between colorspaces“ ab (daher setparams).
+    """
+    tin = "arib-std-b67" if transfer in ("arib-std-b67", "HLG", "hlg") else "smpte2084"
+    return (f"{in_label}setparams=color_primaries=bt2020:color_trc={tin}:colorspace=bt2020nc:range=tv,"
+            "zscale=t=linear:npl=100,format=gbrpf32le,"
+            "zscale=p=bt709,tonemap=hable:desat=0,"
             f"zscale=t=bt709:m=bt709:r=tv,format=yuv420p10le{out_label}")
 
 

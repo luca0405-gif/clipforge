@@ -1,6 +1,7 @@
 import { Activity, ChevronDown, RotateCcw, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
+import { useLocation } from "react-router";
 import { useMotion } from "../design/motion";
 import { toast } from "./toasts";
 import { api } from "../lib/api";
@@ -12,7 +13,10 @@ const LABEL = { ingest: "Import", analyze: "Analyse", render: "Export" } as cons
 export function JobsDock() {
   const jobs = useJobs((s) => s.jobs);
   // Auf dem Handy eingeklappt starten, damit das Dock keine Inhalte verdeckt
-  const [open, setOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 720);
+  // Auf dem Handy und im Editor eingeklappt, damit das Dock nichts verdeckt (z. B. „Clip exportieren“)
+  const inEditor = useLocation().pathname.startsWith("/p/");
+  const [openPref, setOpen] = useState<boolean | null>(null);
+  const open = openPref ?? (typeof window !== "undefined" && window.innerWidth > 720 && !inEditor);
   const m = useMotion();
   const active = Object.values(jobs).filter((j) => j.status === "running" || j.status === "queued")
     .sort((a, b) => (a.created_at < b.created_at ? -1 : 1));

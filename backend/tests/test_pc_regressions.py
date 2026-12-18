@@ -77,3 +77,25 @@ def test_short_twitch_like_clip_imports_and_analyzes(client, tmp_path):
     assert an["status"] == "done", an["error"]
     clips = client.get(f"/api/projects/{r.json()['id']}/clips").json()
     assert clips and all(c["virality_info"]["factors"] for c in clips)
+
+
+def test_ffmpeg_watchdog_kills_stalled_process(tmp_path, monkeypatch):
+    """Hängt ffmpeg (kein Fortschritt mehr), wird es beendet statt die Export-Warteschlange zu blockieren."""
+    import sys
+    import time
+
+    import pytest
+
+    from clipforge.core.errors import ClipError, ErrorCode
+    from clipforge.sources import media
+
+    if sys.platform == "win32":
+        pytest.skip("Shell-Skript als ffmpeg-Ersatz nur unter Unix")
+    fake = tmp_path / "fake_ffmpeg"
+    fake.write_text(f"#!{sys.executable}\nimport time\nprint('out_time_us=1000000', flush=True)\ntime.sleep(60)\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(media, "ffmpeg_path", lambda: str(fake))
+    t0 = time.monotonic()
+    with pytest.raises(ClipError) as ei:
+        media.run_ffmpeg([], duration=10, stall_timeout=1.5)
+    assert ei.value.code == ErrorCode.RENDER_STALLED and time.monotonic() - t0 < 15

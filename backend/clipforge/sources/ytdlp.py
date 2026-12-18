@@ -262,4 +262,5 @@ def resolve_streams(ref: SourceRef, max_height: int) -> dict:
     return {"inputs": inputs, "height": v["height"] if v else None, "width": v["width"] if v else None,
             "fps": v["fps"] if v else None,
             "hdr": bool(v and v.get("dynamic_range") not in (None, "SDR")),
+            "hdr_transfer": "arib-std-b67" if v and v.get("dynamic_range") == "HLG" else "smpte2084",
             "format": "+".join(i["format_id"] or "?" for i in inputs)}

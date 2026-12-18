@@ -1,4 +1,4 @@
-<#  Entwicklungsmodus: Backend mit Auto-Reload + Vite-Dev-Server (http://localhost:5173).  #>
+﻿<#  Entwicklungsmodus: Backend mit Auto-Reload + Vite-Dev-Server (http://localhost:5173).  #>
 $Root = Split-Path -Parent $PSScriptRoot
 $env:CLIPFORGE_NO_BROWSER = "1"
 # Windows-Zertifikatsspeicher nutzen (Virenscanner wie Norton prüfen HTTPS mit eigenem Zertifikat)

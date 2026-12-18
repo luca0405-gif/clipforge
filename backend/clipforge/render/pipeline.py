@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -24,6 +25,10 @@ if TYPE_CHECKING:
     from ..db.models import Clip, Export, Project
     from ..jobs.manager import JobContext
 
+log = logging.getLogger("clipforge.render")
+# Sekunden ohne Fortschritt, nach denen ein hängendes ffmpeg beendet und neu gestartet wird
+STALL_TIMEOUT = 60.0
+
 
 def _http_args(headers: dict) -> list[str]:
     args = ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_on_network_error", "1",
@@ -38,7 +43,7 @@ def resolve_inputs(project: Project) -> dict:
         info = probe(project.url)
         return {"inputs": [{"url": project.url, "headers": {}, "has_video": True, "has_audio": info["has_audio"],
                             "local": True}], "width": info["width"], "height": info["height"], "fps": info["fps"],
-                "hdr": info.get("color_transfer") in builder.HDR_TRANSFERS,
+                "hdr": info.get("color_transfer") in builder.HDR_TRANSFERS, "hdr_transfer": info.get("color_transfer"),
                 "bt601": info.get("color_space") in ("bt470bg", "smpte170m")}
     ref = parse_source(project.url)
     res = resolve_streams(ref, get_settings().export_max_height)
@@ -191,7 +196,7 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
         if "zscale" not in filters:
             raise ClipError(ErrorCode.RENDER_FAILED, "Die Quelle ist HDR, dein ffmpeg kann aber kein Tonemapping (zscale).",
                             "Einen ffmpeg-Build mit libzimg installieren, z. B. winget install Gyan.FFmpeg.")
-        graph.append(builder.tonemap_chain(vin, "[v_sdr]"))
+        graph.append(builder.tonemap_chain(vin, "[v_sdr]", src.get("hdr_transfer") or "smpte2084"))
         vin = "[v_sdr]"
     vchain, cmds = builder.video_chain(spec, sw, sh, ow, oh, vin, "[v_lay0]")
     if cmds:
@@ -246,8 +251,16 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
         ctx.progress(0.95, "Video war schon fertig gerendert")
     else:
         ctx.progress(0.3, f"Rendering {ow}×{oh} ({encoder})")
-        run_ffmpeg(args, duration=duration, ctx=ctx, on_progress=ctx.sub(0.3, 0.97), cwd=work,
-                   error_msg="Rendering fehlgeschlagen.")
+        for attempt in range(3):  # Watchdog: hängendes ffmpeg beenden und bis zu zweimal neu starten
+            try:
+                run_ffmpeg(args, duration=duration, ctx=ctx, on_progress=ctx.sub(0.3, 0.97), cwd=work,
+                           error_msg="Rendering fehlgeschlagen.", stall_timeout=STALL_TIMEOUT)
+                break
+            except ClipError as e:
+                if e.code != ErrorCode.RENDER_STALLED or attempt == 2:
+                    raise
+                log.warning("Render %s hing, Neustart %d/2", export.id, attempt + 1)
+                ctx.progress(0.3, f"Rendering hing – Neustart {attempt + 1}/2")
         (work / "out.tmp.mp4").replace(out)
         marker.write_text(done_key, encoding="utf-8")
 

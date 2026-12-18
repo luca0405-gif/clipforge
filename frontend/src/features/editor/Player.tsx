@@ -21,16 +21,38 @@ export function Player({ project, clipRange }: { project: Project; clipRange: { 
     return () => setVideo(null);
   }, [setVideo]);
 
-  // Clip-Schleife
+  // Clip-Schleife: per Animation-Frame statt nur „timeupdate“ (feuert nur alle ~250 ms und gar nicht mehr,
+  // wenn das Video am Clip-Ende zugleich zu Ende ist). Aktuelle Werte über Refs, damit nichts veraltet.
+  const rangeRef = useRef(clipRange);
+  const loopRef = useRef(loop);
+  rangeRef.current = clipRange;
+  loopRef.current = loop;
   useEffect(() => {
     const v = ref.current;
-    if (!v || !clipRange) return;
-    const onTime = () => {
-      if (loop && !v.paused && v.currentTime >= clipRange.end) v.currentTime = clipRange.start;
+    if (!v) return;
+    let raf = 0;
+    const tick = () => {
+      const r = rangeRef.current;
+      if (loopRef.current && r && !v.paused && v.currentTime >= r.end - 0.03) v.currentTime = r.start;
+      raf = requestAnimationFrame(tick);
     };
-    v.addEventListener("timeupdate", onTime);
-    return () => v.removeEventListener("timeupdate", onTime);
-  }, [clipRange, loop]);
+    const onPlay = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); };
+    const onPause = () => cancelAnimationFrame(raf);
+    const onEnded = () => {
+      const r = rangeRef.current;
+      if (loopRef.current && r) { v.currentTime = r.start; void v.play(); }
+    };
+    v.addEventListener("play", onPlay);
+    v.addEventListener("pause", onPause);
+    v.addEventListener("ended", onEnded);
+    if (!v.paused) onPlay();
+    return () => {
+      cancelAnimationFrame(raf);
+      v.removeEventListener("play", onPlay);
+      v.removeEventListener("pause", onPause);
+      v.removeEventListener("ended", onEnded);
+    };
+  }, []);
 
   // Darstellungsgröße für Overlays
   useEffect(() => {

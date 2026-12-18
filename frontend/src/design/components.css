@@ -363,3 +363,10 @@
 .project-card .resume svg { width: 13px; height: 13px; }
 .why-btn { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; }
 .why-btn:hover .why-chip { filter: brightness(1.15); }
+
+/* Lange Auswahl-Optionen dürfen Karten nicht sprengen (Einstellungen → Verarbeitung) */
+.settings-grid > *, .card.col > * { min-width: 0; }
+.field { min-width: 0; max-width: 100%; }
+.field select { width: 100%; text-overflow: ellipsis; }
+/* Eingeklapptes Aufgaben-Dock lässt unten Platz, damit „Clip exportieren“ erreichbar bleibt */
+body:has(.dock) .inspector-body { padding-bottom: 76px; }

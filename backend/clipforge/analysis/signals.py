@@ -7,7 +7,13 @@ import numpy as np
 
 HYPE_WORDS = re.compile(
     r"\b(oh mein gott|krass|alter|was zur|wtf|omg|no way|let'?s go|digga|unglaublich|hahaha+|lol|insane|"
-    r"what the|holy|oh no|nein nein|ja+ ?ja+|geil|wahnsinn|clip (it|that)|clip das)\b", re.IGNORECASE)
+    r"what the|holy|oh no|nein nein|ja+ ?ja+|geil|wahnsinn|clip (it|that)|clip das|"
+    # Englisch
+    r"oh wow|wo+w|oh my (god|gosh|goodness|lord)|amazing|incredible|unbelievable|awesome|crazy|"
+    r"oh (shit|snap|boy)|are you (kidding|serious)|you'?re kidding|what is (this|that|happening)|"
+    # Deutsch
+    r"ach du (scheiße|meine güte)|wie geil|ist das (krank|krass)|nicht dein ernst|boah+|oha+|heftig|"
+    r"brutal|ohne witz)\b", re.IGNORECASE)
 HYPE_EMOTES = re.compile(r"\b(LUL|LULW|KEKW|OMEGALUL|Pog|PogChamp|PogU|POGGERS|monkaS|monkaW|Kappa|"
                          r"EZ|catJAM|W+|L+|\?\?\?+|xD+|lmao|lol)\b")
 
