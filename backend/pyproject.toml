@@ -11,6 +11,10 @@ dependencies = [
   "pydantic-settings>=2.4",
   "yt-dlp[default]>=2026.11.1",
   "faster-whisper>=1.1",
+  # faster-whisper 1.2.x ruft av.open(..., metadata_errors=…) auf – PyAV 19 hat das Argument entfernt
+  "av>=12,<19",
+  # Windows-Zertifikatsspeicher nutzen (Virenscanner wie Norton/Kaspersky signieren HTTPS neu)
+  "truststore>=0.10",
   "scenedetect>=0.6.5",
   "opencv-python-headless>=4.10",
   "numpy>=1.26",

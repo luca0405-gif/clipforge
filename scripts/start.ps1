@@ -5,4 +5,7 @@ if (-not (Test-Path "$Root\frontend\dist\index.html")) {
   exit 1
 }
 Set-Location "$Root\backend"
+# Windows-Zertifikatsspeicher nutzen (Virenscanner wie Norton prüfen HTTPS mit eigenem Zertifikat)
+$env:UV_NATIVE_TLS = "1"
+$env:UV_SYSTEM_CERTS = "1"
 uv run clipforge

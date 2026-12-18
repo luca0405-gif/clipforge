@@ -213,7 +213,9 @@ Achsen auf `<html>`: `data-theme="apple|xiaomi"`, `data-mode="light|dark"`, `dat
 
 Jeder Fehler hat einen stabilen Code, eine Meldung und einen Lösungshinweis, z. B.:
 
-`BINARY_MISSING` · `JS_RUNTIME_MISSING` · `INVALID_URL` · `UNSUPPORTED_SITE` · `DRM_PROTECTED` · `GEO_BLOCKED` · `LOGIN_REQUIRED` · `AGE_RESTRICTED` · `SUBSCRIBER_ONLY` · `PRIVATE_VIDEO` · `LIVE_NOT_STARTED` · `NOT_LIVE` · `VOD_EXPIRED` · `RATE_LIMITED` · `NETWORK_ERROR` · `DISK_FULL` · `RENDER_FAILED` · `TRANSCRIBE_FAILED`
+`BINARY_MISSING` · `JS_RUNTIME_MISSING` · `INVALID_URL` · `UNSUPPORTED_SITE` · `DRM_PROTECTED` · `GEO_BLOCKED` · `LOGIN_REQUIRED` · `AGE_RESTRICTED` · `SUBSCRIBER_ONLY` · `PRIVATE_VIDEO` · `LIVE_NOT_STARTED` · `NOT_LIVE` · `VOD_EXPIRED` · `RATE_LIMITED` · `NETWORK_ERROR` · `CERTIFICATE_ERROR` · `DISK_FULL` · `RENDER_FAILED` · `TRANSCRIBE_FAILED`
+
+**Virenscanner mit HTTPS-Prüfung** (Norton, Kaspersky, Avast, ESET) signieren Verbindungen mit einem eigenen Zertifikat neu. ClipForge prüft Zertifikate deshalb gegen den Windows-Zertifikatsspeicher (Paket `truststore`), die Skripte setzen `UV_NATIVE_TLS` für `uv`. Der Virenscanner kann anbleiben. Kommt trotzdem `CERTIFICATE_ERROR`, im Virenscanner die HTTPS-/Webschutz-Prüfung für `python.exe` ausnehmen.
 
 Bei Login-, Alters- oder Mitgliedersperren: in den Einstellungen „Cookies aus Browser“ wählen. DRM-geschützte Inhalte werden bewusst nicht unterstützt.
 

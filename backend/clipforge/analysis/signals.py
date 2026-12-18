@@ -23,10 +23,16 @@ def _norm(x: np.ndarray) -> np.ndarray:
 
 
 def smooth(x: np.ndarray, win: int) -> np.ndarray:
+    """Gleitender Mittelwert, Ausgabe immer so lang wie die Eingabe.
+
+    np.convolve(mode="same") liefert max(len(x), win) Werte – bei Clips, die kürzer als das Fenster sind
+    (Twitch-Clips < 1 min gegen das 61-s-Fenster), passten die Längen sonst nicht mehr zusammen.
+    """
+    win = min(int(win), x.size)
     if win <= 1 or x.size == 0:
         return x
     k = np.ones(win, dtype=np.float32) / win
-    return np.convolve(x, k, mode="same")
+    return np.convolve(x, k, mode="same")[: x.size]
 
 
 def loudness_signal(loudness: list[float], n: int) -> np.ndarray:

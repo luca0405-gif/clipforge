@@ -25,6 +25,9 @@ Need "node" "OpenJS.NodeJS.LTS" "Node.js"
 Need "ffmpeg" "Gyan.FFmpeg" "ffmpeg"
 Need "deno" "DenoLand.Deno" "Deno (JS-Runtime für YouTube in yt-dlp)"
 
+# Windows-Zertifikatsspeicher nutzen (Virenscanner wie Norton prüfen HTTPS mit eigenem Zertifikat)
+$env:UV_NATIVE_TLS = "1"
+$env:UV_SYSTEM_CERTS = "1"
 Write-Host "→ Backend-Abhängigkeiten (Python 3.12) …" -ForegroundColor Cyan
 Push-Location "$Root\backend"
 $extras = @("--extra", "faces")

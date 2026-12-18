@@ -45,6 +45,11 @@ _ERROR_PATTERNS: list[tuple[str, ErrorCode, str, str]] = [
      ErrorCode.JS_RUNTIME_MISSING, "YouTube benötigt eine JavaScript-Runtime für yt-dlp.",
      "Deno installieren: winget install DenoLand.Deno – danach ClipForge neu starten."),
     (r"Unsupported URL", ErrorCode.UNSUPPORTED_SITE, "Dieser Link wird nicht unterstützt.", ""),
+    (r"CERTIFICATE_VERIFY_FAILED|certificate verify failed|SSLCertVerificationError|self.signed certificate",
+     ErrorCode.CERTIFICATE_ERROR, "Die sichere Verbindung wurde abgelehnt (Zertifikat ungültig).",
+     "Meist prüft ein Virenscanner (z. B. Norton, Kaspersky, Avast) HTTPS-Verbindungen. ClipForge nutzt dafür den "
+     "Windows-Zertifikatsspeicher – nach „uv sync“ und einem Neustart von ClipForge sollte es gehen. Sonst in "
+     "deinem Virenscanner die HTTPS-/Webschutz-Prüfung für python.exe ausnehmen."),
     (r"Unable to download|Connection|timed out|Temporary failure|getaddrinfo|Network is unreachable|proxy",
      ErrorCode.NETWORK_ERROR, "Netzwerkfehler beim Abruf.", "Internetverbindung prüfen und erneut versuchen."),
     (r"No space left", ErrorCode.DISK_FULL, "Kein Speicherplatz mehr frei.", ""),
@@ -181,6 +186,47 @@ def download_proxy(ref: SourceRef, dest_dir: Path, *, on_progress: Callable[[flo
     return files[0]
 
 
+def _stream_kinds(f: dict, headers: dict, single: bool) -> tuple[bool, bool]:
+    """Enthält das Format Video und/oder Audio?
+
+    yt-dlp meldet „none“, wenn eine Spur sicher fehlt, aber None, wenn es den Codec nicht kennt – z. B. bei
+    Twitch-Clips. Unbekannt heißt nicht „fehlt“: dann per ffprobe nachsehen, notfalls aus Auflösung ableiten.
+    """
+    vc, ac = f.get("vcodec"), f.get("acodec")
+    if vc not in (None, "none") and ac not in (None, "none"):
+        return True, True
+    if vc is None or ac is None:
+        try:
+            from .media import probe
+
+            # ffprobe braucht dieselben Header wie der Download
+            info = _probe_http(f["url"], headers) if headers else probe(f["url"])
+            return (info["has_video"] if vc is None else vc != "none",
+                    info["has_audio"] if ac is None else ac != "none")
+        except Exception as e:  # noqa: BLE001 – Netz/ffprobe-Fehler: auf Heuristik zurückfallen
+            log.info("ffprobe für Formatprüfung fehlgeschlagen: %s", e)
+    has_video = vc != "none" and (vc is not None or bool(f.get("height") or f.get("width")) or single)
+    has_audio = ac != "none" and (ac is not None or single)
+    return has_video, has_audio
+
+
+def _probe_http(url: str, headers: dict) -> dict:
+    import json
+    import subprocess
+
+    from ..system.binaries import NO_WINDOW, ffprobe_path
+
+    hdr = "".join(f"{k}: {v}\r\n" for k, v in headers.items())
+    out = subprocess.run([ffprobe_path(), "-v", "error", "-rw_timeout", "15000000", "-headers", hdr,
+                          "-print_format", "json", "-show_streams", url],
+                         capture_output=True, text=True, timeout=40, creationflags=NO_WINDOW)
+    streams = json.loads(out.stdout or "{}").get("streams", []) if out.returncode == 0 else None
+    if streams is None:
+        raise RuntimeError(out.stderr[-300:])
+    kinds = {s.get("codec_type") for s in streams}
+    return {"has_video": "video" in kinds, "has_audio": "audio" in kinds}
+
+
 def resolve_streams(ref: SourceRef, max_height: int) -> dict:
     """Ermittelt direkte Stream-URLs in bestmöglicher Qualität (bis max_height).
 
@@ -198,11 +244,13 @@ def resolve_streams(ref: SourceRef, max_height: int) -> dict:
     req = info.get("requested_formats") or [info]
     inputs = []
     for f in req:
+        headers = f.get("http_headers") or info.get("http_headers") or {}
+        has_video, has_audio = _stream_kinds(f, headers, single=len(req) == 1)
         inputs.append({
             "url": f["url"],
-            "headers": f.get("http_headers") or info.get("http_headers") or {},
-            "has_video": f.get("vcodec") not in (None, "none"),
-            "has_audio": f.get("acodec") not in (None, "none"),
+            "headers": headers,
+            "has_video": has_video,
+            "has_audio": has_audio,
             "height": f.get("height"),
             "width": f.get("width"),
             "fps": f.get("fps"),
