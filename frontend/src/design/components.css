@@ -370,3 +370,4 @@
 .field select { width: 100%; text-overflow: ellipsis; }
 /* Eingeklapptes Aufgaben-Dock lässt unten Platz, damit „Clip exportieren“ erreichbar bleibt */
 body:has(.dock) .inspector-body { padding-bottom: 76px; }
+body:has(.dock) .page-inner { padding-bottom: 140px; }

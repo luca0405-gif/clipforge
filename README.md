@@ -69,6 +69,7 @@ Fehlende Signale (z. B. kein Chat bei YouTube) werden aus der Gewichtung herausg
 
 - **Neustart/Absturz:** Jobs, die beim Beenden liefen, werden beim nächsten Start automatisch fortgesetzt (höchstens 2-mal, danach per „Fortsetzen“).
 - **Netzwerkfehler:** Download- und Netzwerkfehler werden nach 15 s und 60 s automatisch erneut versucht.
+- **Hängende Renders:** Kommt ffmpeg 30 s lang nicht weiter, wird der Render beendet und bis zu viermal neu gestartet, statt die Export-Warteschlange zu blockieren.
 - **Fortsetzen von Hand:** Abgebrochene oder fehlgeschlagene Jobs bleiben 24 h im Aufgaben-Dock, zusätzlich gibt es „Fortsetzen“ an Projektkarten und Exporten in der Bibliothek.
 - **Zwischenstände:** Downloads laufen über yt-dlp-Teildateien weiter, eine vollständige Arbeitskopie wird nicht neu geladen. Die Transkription speichert alle 20 s und macht ab dem letzten fertigen Satz weiter. Szenen, Gesichtsverfolgung, Clip-Transkript, Lautheitsmessung und der fertige Render werden als Checkpoints gespeichert und beim Fortsetzen übersprungen.
 

@@ -27,7 +27,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("clipforge.render")
 # Sekunden ohne Fortschritt, nach denen ein hängendes ffmpeg beendet und neu gestartet wird
-STALL_TIMEOUT = 60.0
+STALL_TIMEOUT = 30.0
+STALL_RETRIES = 4
 
 
 def _http_args(headers: dict) -> list[str]:
@@ -251,16 +252,16 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
         ctx.progress(0.95, "Video war schon fertig gerendert")
     else:
         ctx.progress(0.3, f"Rendering {ow}×{oh} ({encoder})")
-        for attempt in range(3):  # Watchdog: hängendes ffmpeg beenden und bis zu zweimal neu starten
+        for attempt in range(STALL_RETRIES + 1):  # Watchdog: hängendes ffmpeg beenden und neu starten
             try:
                 run_ffmpeg(args, duration=duration, ctx=ctx, on_progress=ctx.sub(0.3, 0.97), cwd=work,
                            error_msg="Rendering fehlgeschlagen.", stall_timeout=STALL_TIMEOUT)
                 break
             except ClipError as e:
-                if e.code != ErrorCode.RENDER_STALLED or attempt == 2:
+                if e.code != ErrorCode.RENDER_STALLED or attempt == STALL_RETRIES:
                     raise
-                log.warning("Render %s hing, Neustart %d/2", export.id, attempt + 1)
-                ctx.progress(0.3, f"Rendering hing – Neustart {attempt + 1}/2")
+                log.warning("Render %s hing, Neustart %d/%d", export.id, attempt + 1, STALL_RETRIES)
+                ctx.progress(0.3, f"Rendering hing – Neustart {attempt + 1}/{STALL_RETRIES}")
         (work / "out.tmp.mp4").replace(out)
         marker.write_text(done_key, encoding="utf-8")
 

@@ -37,7 +37,7 @@ Pop-Location
 
 Write-Host "→ Frontend bauen …" -ForegroundColor Cyan
 Push-Location "$Root\frontend"
-corepack enable 2>$null
+if (Get-Command corepack -ErrorAction SilentlyContinue) { try { corepack enable } catch { } }  # Node 25+ bringt corepack nicht mehr mit
 if (Get-Command pnpm -ErrorAction SilentlyContinue) { pnpm install --frozen-lockfile; pnpm build } else { npx --yes pnpm@10 install --frozen-lockfile; npx --yes pnpm@10 build }
 Pop-Location
 
