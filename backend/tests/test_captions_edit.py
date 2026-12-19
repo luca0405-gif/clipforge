@@ -20,7 +20,7 @@ def test_prepare_edit_and_export_uses_edited_text(client, sample_video, monkeypa
                for i, w in enumerate("Der Kapitän wird abgelöst".split())]
 
     def fake_transcribe(src, dur, **kw):
-        assert kw["device"] == "cpu" and kw["language"] == "de"
+        assert kw["device"] == "cpu" and kw["language"] == "de" and kw["precise"]
         # Zeiten relativ zum ausgeschnittenen Bereich (Clipstart - 1 s Puffer)
         return {"segments": [{"start": 1.5, "end": 3.5, "text": "x",
                               "words": [{**w, "start": w["start"] - 28.5, "end": w["end"] - 28.5} for w in precise]}]}

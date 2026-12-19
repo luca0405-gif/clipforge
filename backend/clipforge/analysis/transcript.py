@@ -51,7 +51,8 @@ def _load(model: str, device: str, compute: str):
 
 def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], None] | None = None,
                check_cancel: Callable[[], None] | None = None, partial: Path | None = None,
-               device: str | None = None, language: str | None = None, model: str | None = None) -> dict:
+               device: str | None = None, language: str | None = None, model: str | None = None,
+               precise: bool = False) -> dict:
     """Transkribiert mit Wort-Zeitstempeln.
 
     partial: Zwischenstand-Datei. Sie wird laufend geschrieben; nach einem Abbruch oder Neustart geht es ab dem
@@ -114,9 +115,15 @@ def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], Non
     out = list(done)
     last_save = time.monotonic()
     try:
+        # precise (kurzer Clip für Untertitel): Sprachfilter deutlich toleranter, damit Rufe/verstellte Stimmen
+        # über Musik nicht als „keine Sprache“ verworfen werden; ohne Bezug auf den Vorsatz, damit sich Whisper
+        # nicht in Wiederholungen festbeißt.
+        vad = ({"threshold": 0.2, "min_silence_duration_ms": 300, "speech_pad_ms": 300} if precise
+               else {"min_silence_duration_ms": 500})
         segments, info = model.transcribe(  # type: ignore[attr-defined]
-            audio_in, language=lang, word_timestamps=True, vad_filter=True, beam_size=5,
-            vad_parameters={"min_silence_duration_ms": 500},
+            audio_in, language=lang, word_timestamps=True, vad_filter=True, beam_size=5, vad_parameters=vad,
+            condition_on_previous_text=not precise,
+            **({"no_speech_threshold": 0.8, "log_prob_threshold": -1.5} if precise else {}),
         )
         lang = lang or info.language
         for seg in segments:

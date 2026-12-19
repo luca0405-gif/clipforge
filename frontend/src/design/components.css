@@ -390,3 +390,7 @@ body:has(.dock) .page-inner { padding-bottom: 140px; }
 .cap-word.active { box-shadow: 0 0 0 1.5px var(--accent); }
 .cap-word.deleted { opacity: 0.45; text-decoration: line-through; min-width: 3ch; }
 .word-unsure-hint { color: rgb(220 130 0); font-weight: 600; }
+.cap-gap { display: flex; align-items: center; gap: 8px; font-size: var(--text-2xs); color: rgb(220 130 0); padding: 2px 0; border-top: 1px dashed rgb(255 159 10 / 0.45); border-bottom: 1px dashed rgb(255 159 10 / 0.45); }
+.cap-gap .ts { font-size: var(--text-2xs); color: var(--fg-subtle); background: none; border: 0; padding: 0; cursor: pointer; }
+.cap-gap-add { margin-left: auto; font: inherit; font-weight: 600; color: var(--accent); background: none; border: 0; cursor: pointer; padding: 2px 4px; }
+.cap-word.new { border: 1px dashed var(--accent); background: var(--accent-soft); }

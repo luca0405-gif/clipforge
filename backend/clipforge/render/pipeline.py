@@ -210,7 +210,7 @@ def _range_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: fl
                error_code=ErrorCode.TRANSCRIBE_FAILED, error_msg="Audio für Untertitel konnte nicht gelesen werden.")
     try:
         res = transcribe(wav, clip.end - s0 + pad, on_progress=ctx.sub(start_p, end_p), check_cancel=ctx.check_cancel,
-                         device=device, language=language, model=model)
+                         device=device, language=language, model=model, precise=model is not None)
     finally:
         wav.unlink(missing_ok=True)
     for seg in res["segments"]:
