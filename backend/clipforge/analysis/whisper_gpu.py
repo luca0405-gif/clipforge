@@ -128,14 +128,39 @@ def parse_lines(lines: Iterable[str], offset: float = 0.0) -> tuple[list[dict], 
     return _fix_times(words), lang
 
 
+def _max_dur(word: str) -> float:
+    return 0.6 + 0.09 * len(word.strip())
+
+
 def _fix_times(words: list[dict]) -> list[dict]:
-    """Wörter mit Dauer 0 auf eine kurze Mindestdauer strecken, ohne in das nächste Wort zu ragen."""
-    for i, w in enumerate(words):
-        nxt = words[i + 1]["start"] if i + 1 < len(words) else w["start"] + 1.0
-        if w["end"] - w["start"] < MIN_WORD_DUR:
-            w["end"] = max(w["end"], min(w["start"] + MIN_WORD_DUR * 3, nxt))
-        if i + 1 < len(words) and w["end"] > nxt:
-            w["end"] = max(w["start"], nxt)
+    """Wort-Zeiten von whisper.cpp glätten.
+
+    - Mehrere Wörter mit gleichem Start oder Dauer 0: gleichmäßig auf die Zeit bis zum nächsten Wort verteilen.
+    - Überlange Wörter (whisper.cpp hängt Pausen/Musik an ein Wort) auf eine plausible Dauer kürzen.
+    """
+    i, n = 0, len(words)
+    while i < n:
+        j = i
+        while j + 1 < n and words[j + 1]["start"] - words[i]["start"] < 0.02:
+            j += 1
+        run = words[i:j + 1]
+        if len(run) > 1 or run[0]["end"] - run[0]["start"] < MIN_WORD_DUR:
+            t0 = run[0]["start"]
+            limit = words[j + 1]["start"] if j + 1 < n else t0 + sum(_max_dur(w["word"]) for w in run)
+            t1 = max(max(w["end"] for w in run), min(limit, t0 + sum(_max_dur(w["word"]) for w in run)))
+            t1 = min(t1, limit) if limit > t0 else t0 + MIN_WORD_DUR * len(run)
+            weights = [max(1, len(w["word"].strip())) for w in run]
+            total = sum(weights)
+            t = t0
+            for w, wt in zip(run, weights, strict=True):
+                w["start"] = t
+                t += (t1 - t0) * wt / total
+                w["end"] = max(t, w["start"] + 0.001)
+        i = j + 1
+    for k, w in enumerate(words):
+        w["end"] = min(w["end"], w["start"] + _max_dur(w["word"]))
+        if k + 1 < n and w["end"] > words[k + 1]["start"]:
+            w["end"] = max(w["start"], words[k + 1]["start"])
         w["start"], w["end"] = round(w["start"], 3), round(w["end"], 3)
     return words
 

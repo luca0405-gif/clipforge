@@ -41,6 +41,11 @@ Gemessen auf einer RX 9070 XT (4 min Ton, large-v3-turbo): **24 s auf der GPU st
 fast gleich, die Wort-Zeiten weichen im Mittel ~0,13 s von faster-whisper ab. Wer die genauesten Wort-Zeiten will,
 stellt **Genau (CPU)** ein. Scheitert die GPU (Treiber, Vulkan), weicht „Automatisch“ von selbst auf die CPU aus.
 
+Bei Musik, Rufen oder verstellten Stimmen ist die GPU-Fassung spürbar ungenauer. Sie dient deshalb nur zum Finden der
+Highlights: **Beim Export wird der gewählte Clip automatisch noch einmal genau auf der CPU transkribiert** (~1 s je
+Sekunde Clip), die Untertitel stammen also immer aus der genauen Fassung. Wer „Genau (CPU)“ einstellt und neu
+analysiert, bekommt auch das ganze Projekt-Transkript neu.
+
 Die App prüft alles unter **Einstellungen → Systemprüfung** und zeigt den passenden Installationsbefehl, wenn etwas fehlt.
 
 ## Nutzung

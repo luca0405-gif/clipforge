@@ -127,3 +127,54 @@ def test_no_whisper_filter_means_cpu(tmp_path, monkeypatch):
     monkeypatch.setattr(transcript, "cuda_available", lambda: False)
     monkeypatch.setattr(whisper_gpu, "filter_available", lambda: False)
     assert transcript.pick_model()[1] == "cpu"
+
+
+def test_fix_times_spreads_same_start_and_caps_long_words():
+    lines = [
+        {"start": 1000, "end": 1000, "text": " Der"},
+        {"start": 1000, "end": 1000, "text": " Kapitän"},
+        {"start": 1000, "end": 1000, "text": " wird"},
+        {"start": 2000, "end": 9000, "text": " abgelöst."},
+        {"start": 9500, "end": 9800, "text": " Ja"},
+    ]
+    words, _ = whisper_gpu.parse_lines([json.dumps(x) for x in lines])
+    starts = [w["start"] for w in words[:3]]
+    assert starts == sorted(starts) and len(set(starts)) == 3 and words[2]["end"] <= 2.0
+    assert all(w["end"] > w["start"] for w in words)
+    assert words[3]["end"] - words[3]["start"] < 2.0  # 7-s-„Wort“ gekürzt
+
+
+def test_export_refines_gpu_transcript_on_cpu(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from clipforge.core.config import Settings, reset_settings
+    from clipforge.render import pipeline
+
+    reset_settings(Settings(data_dir=tmp_path / "data"))
+    pdir = tmp_path / "p"
+    pdir.mkdir()
+    monkeypatch.setattr(pipeline, "project_dir", lambda pid: pdir)
+    gpu = [{"start": 10, "end": 20, "text": "Ja, Tjini.", "words": []}]
+    (pdir / "transcript.json").write_text(json.dumps({"device": "vulkan", "language": "de", "segments": gpu}))
+    calls = {}
+
+    def fake_range(project, clip, ctx, a, b, *, device=None, language=None):
+        calls["args"] = (device, language)
+        return [{"start": 10, "end": 12, "text": "Der Kapitän wird abgelöst", "words": []}]
+
+    monkeypatch.setattr(pipeline, "_range_transcript", fake_range)
+    proj, clip = SimpleNamespace(id="x"), SimpleNamespace(id="c", start=10.0, end=20.0)
+    segs = pipeline._clip_transcript(proj, clip, None, 0.1, 0.2)
+    assert calls["args"] == ("cpu", "de") and segs[0]["text"] == "Der Kapitän wird abgelöst"
+
+    # Scheitert die CPU, bleibt der GPU-Text
+    def boom(*a, **k):
+        from clipforge.core.errors import ClipError, ErrorCode
+
+        raise ClipError(ErrorCode.TRANSCRIBE_FAILED, "x")
+
+    monkeypatch.setattr(pipeline, "_range_transcript", boom)
+    assert pipeline._clip_transcript(proj, clip, None, 0.1, 0.2) == gpu
+    # CPU-Transkript wird unverändert genutzt
+    (pdir / "transcript.json").write_text(json.dumps({"device": "cpu", "segments": gpu}))
+    assert pipeline._clip_transcript(proj, clip, None, 0.1, 0.2) == gpu

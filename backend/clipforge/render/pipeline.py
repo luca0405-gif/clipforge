@@ -83,11 +83,32 @@ def _measure_loudness(inp: dict, start: float, duration: float, ctx: JobContext)
 
 
 def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: float, end_p: float) -> list[dict]:
-    """Projekt-Transkript verwenden; fehlt es, nur den Clipbereich transkribieren."""
+    """Untertitel-Text für den Clip.
+
+    - Projekt-Transkript von faster-whisper (CPU/CUDA): direkt verwenden.
+    - Projekt-Transkript von der schnellen GPU-Transkription (whisper.cpp/Vulkan): gut genug, um Highlights zu
+      finden, aber bei Musik/Rufen ungenau (falscher Text, Wörter ohne Dauer). Darum nur den Clipbereich mit
+      faster-whisper auf der CPU neu transkribieren (~1 s je Sekunde Clip). Scheitert das, GPU-Text verwenden.
+    - Kein Transkript: Clipbereich transkribieren.
+    """
     pdir = project_dir(project.id)
     tfile = pdir / "transcript.json"
     if tfile.exists():
-        return json.loads(tfile.read_text(encoding="utf-8"))["segments"]
+        data = json.loads(tfile.read_text(encoding="utf-8"))
+        if data.get("device") != "vulkan":
+            return data["segments"]
+        try:
+            return _range_transcript(project, clip, ctx, start_p, end_p, device="cpu",
+                                     language=data.get("language") or None)
+        except ClipError as e:
+            log.warning("Genaue Clip-Transkription fehlgeschlagen, nutze GPU-Transkript: %s %s", e.message, e.detail)
+            return data["segments"]
+    return _range_transcript(project, clip, ctx, start_p, end_p)
+
+
+def _range_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: float, end_p: float, *,
+                      device: str | None = None, language: str | None = None) -> list[dict]:
+    pdir = project_dir(project.id)
     src = pdir / "proxy.mp4" if (pdir / "proxy.mp4").exists() else Path(project.url)
     wav = pdir / f"range_{clip.id}.wav"
     pad = 1.0
@@ -96,7 +117,8 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
                 "-ar", "16000", str(wav)], duration=clip.end - s0 + pad, ctx=ctx,
                error_code=ErrorCode.TRANSCRIBE_FAILED, error_msg="Audio für Untertitel konnte nicht gelesen werden.")
     try:
-        res = transcribe(wav, clip.end - s0 + pad, on_progress=ctx.sub(start_p, end_p), check_cancel=ctx.check_cancel)
+        res = transcribe(wav, clip.end - s0 + pad, on_progress=ctx.sub(start_p, end_p), check_cancel=ctx.check_cancel,
+                         device=device, language=language)
     finally:
         wav.unlink(missing_ok=True)
     for seg in res["segments"]:
@@ -160,7 +182,7 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
     groups: list[dict] = []
     if style:
         ctx.progress(0.15, "Untertitel werden vorbereitet")
-        segments = _checkpoint(work, "transcript", [clip.start, clip.end],
+        segments = _checkpoint(work, "transcript", [clip.start, clip.end, 2],
                                lambda: _clip_transcript(project, clip, ctx, 0.15, 0.3))
         groups = group_words(segments, clip.start, clip.end, style)
         if groups:

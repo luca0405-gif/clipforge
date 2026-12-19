@@ -19,9 +19,9 @@ log = logging.getLogger("clipforge.whisper")
 _model_cache: dict[tuple, object] = {}
 
 
-def pick_model() -> tuple[str, str, str]:
+def pick_model(device_override: str | None = None) -> tuple[str, str, str]:
     s = get_settings()
-    device = s.whisper_device
+    device = device_override or s.whisper_device
     if device == "auto":
         # NVIDIA → CUDA; sonst whisper.cpp über Vulkan (AMD/Intel, ~6× schneller als CPU), falls ffmpeg es kann
         device = "cuda" if cuda_available() else ("vulkan" if whisper_gpu.filter_available() else "cpu")
@@ -50,7 +50,8 @@ def _load(model: str, device: str, compute: str):
 
 
 def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], None] | None = None,
-               check_cancel: Callable[[], None] | None = None, partial: Path | None = None) -> dict:
+               check_cancel: Callable[[], None] | None = None, partial: Path | None = None,
+               device: str | None = None, language: str | None = None) -> dict:
     """Transkribiert mit Wort-Zeitstempeln.
 
     partial: Zwischenstand-Datei. Sie wird laufend geschrieben; nach einem Abbruch oder Neustart geht es ab dem
@@ -62,7 +63,7 @@ def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], Non
 
     from ..system.binaries import NO_WINDOW, ffmpeg_path
 
-    model_name, device, compute = pick_model()
+    model_name, device, compute = pick_model(device)
     if device == "vulkan":
         try:
             return _transcribe_vulkan(src, duration, model_name, on_progress=on_progress,
@@ -73,7 +74,7 @@ def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], Non
             # Automatik: bei Treiber-/Vulkan-Problemen still auf die CPU ausweichen
             log.warning("GPU-Transkription fehlgeschlagen, weiche auf CPU aus: %s %s", e.message, e.detail)
             model_name, device, compute = model_name, "cpu", "int8"
-    lang = get_settings().whisper_language or None
+    lang = get_settings().whisper_language or language or None
     done: list[dict] = []
     if partial and partial.exists():
         try:

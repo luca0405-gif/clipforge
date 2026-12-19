@@ -14,7 +14,7 @@ from ..analysis import signals as sig
 from ..analysis.audio import analyze_audio
 from ..analysis.scenes import detect_scenes
 from ..analysis.scorer import find_highlights
-from ..analysis.transcript import transcribe
+from ..analysis.transcript import pick_model, transcribe
 from ..analysis.virality import ProjectSignals
 from ..core.config import get_settings
 from ..core.errors import ClipError, ErrorCode
@@ -178,8 +178,11 @@ def analyze(ctx: JobContext) -> dict:
         segments: list[dict] = []
         tfile = pdir / "transcript.json"
         if opts.get("transcribe", True):
-            if tfile.exists() and not opts.get("force"):
-                segments = json.loads(tfile.read_text(encoding="utf-8"))["segments"]
+            prev = json.loads(tfile.read_text(encoding="utf-8")) if tfile.exists() else None
+            # Schnelles GPU-Transkript neu machen, wenn inzwischen „Genau“ (CPU/CUDA) eingestellt ist
+            upgrade = bool(prev and prev.get("device") == "vulkan" and pick_model()[1] != "vulkan")
+            if prev and not opts.get("force") and not upgrade:
+                segments = prev["segments"]
             else:
                 part = pdir / "transcript.partial.json"
                 stage = "Transkription wird fortgesetzt" if part.exists() else "Transkription (Whisper)"
