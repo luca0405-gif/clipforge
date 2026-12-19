@@ -36,7 +36,8 @@ GROUPS = {
 }
 
 
-def ensure_model() -> Path:
+def ensure_model(on_stage: Callable[[str], None] | None = None,
+                 check_cancel: Callable[[], None] | None = None) -> Path:
     """Modellordner; lädt das Archiv bei Bedarf, prüft die Prüfsumme und entpackt nur die zwei nötigen Dateien."""
     d = get_settings().models_dir / "ced-mini"
     if all((d / f).exists() for f in FILES):
@@ -46,9 +47,17 @@ def ensure_model() -> Path:
         archive = Path(tmp) / "model.tar.bz2"
         h = hashlib.sha256()
         with urllib.request.urlopen(URL, timeout=60) as r, archive.open("wb") as out:
+            total = int(r.headers.get("Content-Length") or 0)
+            done = 0
             while chunk := r.read(1 << 20):
+                if check_cancel:
+                    check_cancel()
                 h.update(chunk)
                 out.write(chunk)
+                done += len(chunk)
+                if on_stage:
+                    mb = f"{done / 1e6:.0f} von {total / 1e6:.0f} MB" if total else f"{done / 1e6:.0f} MB"
+                    on_stage(f"Ton-Modell wird einmalig geladen ({mb})")
         if h.hexdigest() != SHA256:
             raise RuntimeError("Prüfsumme des Geräusch-Modells stimmt nicht.")
         with tarfile.open(archive, "r:bz2") as tar:
@@ -68,11 +77,14 @@ def group_probs(events: list[tuple[str, float]]) -> dict[str, float]:
 
 
 def detect_events(src: Path, duration: float, *, on_progress: Callable[[float], None] | None = None,
-                  check_cancel: Callable[[], None] | None = None) -> dict[str, list[float]]:
+                  check_cancel: Callable[[], None] | None = None,
+                  on_stage: Callable[[str], None] | None = None) -> dict[str, list[float]]:
     """Wahrscheinlichkeit pro Sekunde für {'laugh', 'scream', 'cheer'}."""
     import sherpa_onnx as so
 
-    d = ensure_model()
+    d = ensure_model(on_stage, check_cancel)
+    if on_stage:
+        on_stage("Lachen, Schreie und Jubel werden erkannt")
     tagger = so.AudioTagging(so.AudioTaggingConfig(
         model=so.AudioTaggingModelConfig(ced=str(d / FILES[0]), provider="cpu",
                                          num_threads=max(1, min(4, (os.cpu_count() or 2) // 2))),

@@ -211,7 +211,8 @@ def analyze(ctx: JobContext) -> dict:
             else:
                 ctx.progress(0.61, "Lachen, Schreie und Jubel werden erkannt")
                 try:
-                    events = detect_events(src, dur, on_progress=ctx.sub(0.61, 0.65), check_cancel=ctx.check_cancel)
+                    events = detect_events(src, dur, on_progress=ctx.sub(0.61, 0.65), check_cancel=ctx.check_cancel,
+                                           on_stage=lambda st: ctx.progress(None, st))
                     efile.write_text(json.dumps(events), encoding="utf-8")
                 except Exception as e:  # Zusatzsignal: ohne Netz/Modell läuft die Analyse normal weiter
                     if type(e).__name__ == "Cancelled" or (isinstance(e, ClipError) and e.code == ErrorCode.CANCELLED):

@@ -9,6 +9,7 @@ $ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot
 $Url = "http://127.0.0.1:8765"
 $Stamp = Join-Path $env:LOCALAPPDATA "ClipForge\running-version.txt"
+$Restart = Join-Path $env:LOCALAPPDATA "ClipForge\restart-requested.txt"
 
 function Show-Error([string]$msg) {
   try { $Host.UI.RawUI.WindowTitle = "ClipForge – Fehler" } catch {}
@@ -33,7 +34,18 @@ if (-not (Test-Path "$Root\frontend\dist\index.html")) {
 $Version = (git -C $Root rev-parse HEAD 2>$null)
 if (Test-ClipForge) {
   $Running = if (Test-Path $Stamp) { Get-Content $Stamp -ErrorAction SilentlyContinue } else { "" }
+  $Busy = @()
+  try { $Busy = @(Invoke-RestMethod "$Url/api/jobs?active=true" -TimeoutSec 3) } catch {}
+  if ($Version -and $Running -and $Running -ne $Version -and $Busy.Count -gt 0) {
+    # Nicht mitten in einer Analyse oder einem Export neu starten
+    Write-Host "Neue Version wartet – es läuft gerade eine Aufgabe. Nach dem Ende ClipForge erneut starten." -ForegroundColor Yellow
+    Start-Process $Url
+    Start-Sleep -Seconds 4
+    exit 0
+  }
   if ($Version -and $Running -and $Running -ne $Version) {
+    New-Item -ItemType Directory -Force -Path (Split-Path $Restart) | Out-Null
+    Set-Content -Path $Restart -Value (Get-Date).ToString("o")
     Write-Host "Neue Version gefunden – alter ClipForge-Server wird beendet …" -ForegroundColor Cyan
     Get-CimInstance Win32_Process -Filter "Name='clipforge.exe' OR Name='python.exe'" |
       Where-Object { $_.CommandLine -match "clipforge" -and ($_.ExecutablePath -like "$Root*" -or $_.CommandLine -like "*$Root*") } |
@@ -53,5 +65,10 @@ New-Item -ItemType Directory -Force -Path (Split-Path $Stamp) | Out-Null
 if ($Version) { Set-Content -Path $Stamp -Value $Version }
 uv run clipforge
 if ($LASTEXITCODE -ne 0) {
+  # Vom Update-Neustart beendet: kein Fehler, die neue Version läuft in einem anderen Fenster
+  if (Test-Path $Restart) {
+    $t = [datetime](Get-Content $Restart -ErrorAction SilentlyContinue)
+    if ($t -and ((Get-Date) - $t).TotalMinutes -lt 2) { Remove-Item $Restart -ErrorAction SilentlyContinue; exit 0 }
+  }
   Show-Error "ClipForge wurde mit Fehler beendet (Code $LASTEXITCODE). Die Meldung steht oben in diesem Fenster."
 }
