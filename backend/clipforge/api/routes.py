@@ -50,6 +50,12 @@ def _json_file(path: Path) -> JSONResponse:
 
 
 # ------------------------------------------------------------------------------------------------ System
+@router.get("/ping")
+def ping() -> dict:
+    """Leichtgewichtiger Lebenszeichen-Check (Startskript: läuft ClipForge schon?)."""
+    return {"app": "clipforge"}
+
+
 @router.get("/system")
 async def system() -> dict:
     return await asyncio.to_thread(system_report)

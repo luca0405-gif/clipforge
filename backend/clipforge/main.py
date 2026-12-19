@@ -88,12 +88,39 @@ def create_app() -> FastAPI:
 app = create_app()
 
 
+def already_running(host: str, port: int) -> bool | None:
+    """True: ClipForge antwortet schon auf dem Port. False: Port frei. None: Port von etwas anderem belegt."""
+    import json
+    import socket
+    import urllib.request
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.5)
+        if sock.connect_ex((host, port)) != 0:
+            return False
+    try:
+        with urllib.request.urlopen(f"http://{host}:{port}/api/ping", timeout=2) as r:
+            return json.loads(r.read()).get("app") == "clipforge"
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def run() -> None:
     import uvicorn
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     s = get_settings()
     url = f"http://{s.host}:{s.port}"
+    state = already_running(s.host, s.port)
+    if state:
+        # Zweiter Start (z. B. Doppelklick): keinen zweiten Server samt Job-Verwaltung starten, nur Browser öffnen
+        log.info("ClipForge läuft bereits auf %s – öffne nur den Browser.", url)
+        if not os.environ.get("CLIPFORGE_NO_BROWSER"):
+            webbrowser.open(url)
+        return
+    if state is None:
+        raise SystemExit(f"Port {s.port} ist von einem anderen Programm belegt. Dieses Programm beenden oder in "
+                         f"den Einstellungen einen anderen Port setzen (CLIPFORGE_PORT).")
     if not os.environ.get("CLIPFORGE_NO_BROWSER"):
         import threading
 

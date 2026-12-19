@@ -99,3 +99,31 @@ def test_ffmpeg_watchdog_kills_stalled_process(tmp_path, monkeypatch):
     with pytest.raises(ClipError) as ei:
         media.run_ffmpeg([], duration=10, stall_timeout=1.5)
     assert ei.value.code == ErrorCode.RENDER_STALLED and time.monotonic() - t0 < 15
+
+
+def test_second_start_only_opens_browser(monkeypatch):
+    """Doppelklick bei laufendem ClipForge: kein zweiter Server (der Port wäre belegt, Jobs würden doppelt starten)."""
+    import clipforge.main as main
+
+    opened = []
+    monkeypatch.delenv("CLIPFORGE_NO_BROWSER", raising=False)
+    monkeypatch.setattr(main, "already_running", lambda h, p: True)
+    monkeypatch.setattr(main.webbrowser, "open", opened.append)
+    monkeypatch.setattr("uvicorn.run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Server gestartet")))
+    main.run()
+    assert opened == ["http://127.0.0.1:8765"]
+
+
+def test_already_running_detects_free_port():
+    import socket
+
+    from clipforge.main import already_running
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    assert already_running("127.0.0.1", port) is False
+
+
+def test_ping(client):
+    assert client.get("/api/ping").json() == {"app": "clipforge"}
