@@ -13,7 +13,7 @@ export const useJobs = create<JobsState>((set, get) => ({
   set: (jobs) => set({ jobs: Object.fromEntries(jobs.map((j) => [j.id, j])) }),
 }));
 
-const KIND_LABEL: Record<string, string> = { ingest: "Import", analyze: "Analyse", render: "Export" };
+const KIND_LABEL: Record<string, string> = { ingest: "Import", analyze: "Analyse", render: "Export", captions: "Untertitel-Text" };
 
 /** Verbindet den WebSocket, hält Job-Fortschritt aktuell und invalidiert betroffene Abfragen. */
 export function useLiveUpdates() {
@@ -56,6 +56,7 @@ export function useLiveUpdates() {
           }
           if (job.kind === "ingest") qc.invalidateQueries({ queryKey: ["audio", job.project_id] });
           if (job.kind === "render") qc.invalidateQueries({ queryKey: ["exports"] });
+          if (job.kind === "captions") qc.invalidateQueries({ queryKey: ["captions", job.ref_id] });
           const label = KIND_LABEL[job.kind] ?? job.kind;
           if (job.status === "done") {
             if (job.kind === "render") toast.success("Export fertig", "Der Clip liegt in der Bibliothek.");

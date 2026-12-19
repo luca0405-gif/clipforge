@@ -26,6 +26,7 @@ from ..live import watcher as watch_mod
 from ..live.recorder import live_manager
 from ..publish.metadata import generate_post
 from ..render.captions import ANIMATIONS, FONTS, STYLES, style_info
+from ..render.pipeline import captions_file, save_captions, saved_captions
 from ..render.preview import render_preview
 from ..sources.media import probe
 from ..sources.url_parser import parse_source
@@ -374,6 +375,32 @@ def generate_clip_post(cid: str, ai: bool = True, s: Session = Depends(get_sessi
     s.commit()
     s.refresh(c)
     return c
+
+
+@router.get("/clips/{cid}/captions")
+def get_captions(cid: str, s: Session = Depends(get_session)) -> dict:
+    """Geprüfter Untertitel-Text des Clips; segments=None, wenn noch keiner erzeugt wurde oder der Bereich nicht passt."""
+    c = _get(s, Clip, cid)
+    data = saved_captions(c.project_id, c)
+    return data or {"start": c.start, "end": c.end, "edited": False, "segments": None}
+
+
+@router.post("/clips/{cid}/captions/prepare", status_code=202)
+def prepare_clip_captions(cid: str, s: Session = Depends(get_session)) -> Job:
+    c = _get(s, Clip, cid)
+    return manager.submit("captions", c.project_id, {}, ref_id=c.id)
+
+
+@router.put("/clips/{cid}/captions")
+def put_captions(cid: str, body: schemas.CaptionText, s: Session = Depends(get_session)) -> dict:
+    c = _get(s, Clip, cid)
+    return save_captions(c.project_id, c, [seg.model_dump() for seg in body.segments], edited=True)
+
+
+@router.delete("/clips/{cid}/captions", status_code=204)
+def delete_captions(cid: str, s: Session = Depends(get_session)) -> None:
+    c = _get(s, Clip, cid)
+    captions_file(c.project_id, c.id).unlink(missing_ok=True)
 
 
 @router.delete("/clips/{cid}", status_code=204)

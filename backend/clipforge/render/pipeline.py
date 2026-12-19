@@ -83,8 +83,54 @@ def _measure_loudness(inp: dict, start: float, duration: float, ctx: JobContext)
         return None
 
 
-def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: float, end_p: float) -> list[dict]:
+def captions_file(project_id: str, clip_id: str) -> Path:
+    """Geprüfter/bearbeiteter Untertitel-Text eines Clips (Editor → „Untertitel-Text“)."""
+    return project_dir(project_id) / "captions" / f"{clip_id}.json"
+
+
+def saved_captions(project_id: str, clip: Clip) -> dict | None:
+    """Gespeicherter Untertitel-Text, sofern er den aktuellen Clipbereich abdeckt."""
+    f = captions_file(project_id, clip.id)
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if data.get("start", 1e9) <= clip.start + 0.05 and data.get("end", -1) >= clip.end - 0.05:
+        return data
+    return None
+
+
+def save_captions(project_id: str, clip: Clip, segments: list[dict], edited: bool) -> dict:
+    lo, hi = clip.start - 0.5, clip.end + 0.5
+    segs = []
+    for seg in segments:
+        words = [w for w in seg.get("words") or [] if str(w.get("word", "")).strip() and w["end"] > lo and w["start"] < hi]
+        if not words:
+            continue
+        segs.append({"start": words[0]["start"], "end": words[-1]["end"],
+                     "text": "".join(w["word"] if w["word"].startswith(" ") else " " + w["word"] for w in words).strip(),
+                     "words": words})
+    data = {"start": clip.start, "end": clip.end, "edited": edited, "segments": segs}
+    f = captions_file(project_id, clip.id)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(f)
+    return data
+
+
+def prepare_captions(project: Project, clip: Clip, ctx: JobContext) -> dict:
+    """Genauen Untertitel-Text für den Clip erzeugen und zum Bearbeiten speichern."""
+    ctx.progress(0.02, "Untertitel werden genau erkannt")
+    segs = _clip_transcript(project, clip, ctx, 0.05, 0.95, use_saved=False)
+    return save_captions(project.id, clip, segs, edited=False)
+
+
+def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: float, end_p: float,
+                     use_saved: bool = True) -> list[dict]:
     """Untertitel-Text für den Clip.
+
+    - Im Editor geprüfter/bearbeiteter Text: hat immer Vorrang.
 
     - Projekt-Transkript von faster-whisper (CPU/CUDA): direkt verwenden.
     - Projekt-Transkript von der schnellen GPU-Transkription (whisper.cpp/Vulkan): gut genug, um Highlights zu
@@ -92,6 +138,8 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
       faster-whisper auf der CPU neu transkribieren (~1 s je Sekunde Clip). Scheitert das, GPU-Text verwenden.
     - Kein Transkript: Clipbereich transkribieren.
     """
+    if use_saved and (saved := saved_captions(project.id, clip)):
+        return saved["segments"]
     pdir = project_dir(project.id)
     tfile = pdir / "transcript.json"
     if tfile.exists():
@@ -193,7 +241,8 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
     groups: list[dict] = []
     if style:
         ctx.progress(0.15, "Untertitel werden vorbereitet")
-        segments = _checkpoint(work, "transcript", [clip.start, clip.end, 2],
+        cap = captions_file(project.id, clip.id)
+        segments = _checkpoint(work, "transcript", [clip.start, clip.end, 3, cap.stat().st_mtime if cap.exists() else 0],
                                lambda: _clip_transcript(project, clip, ctx, 0.15, 0.3))
         groups = group_words(segments, clip.start, clip.end, style)
         if groups:

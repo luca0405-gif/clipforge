@@ -3,6 +3,7 @@
  * PC, ffmpeg und Python durchklicken lässt. Alle Daten sind Beispieldaten; Exporte liefern vorab gerenderte Clips.
  */
 import type {
+  CaptionText,
   Analysis, AudioData, Calibration, Clip, Export, Job, LiveSession, PostText, Project, Segment, Settings, SystemReport,
   ViralityFactor, ViralityInfo, Watch,
 } from "../lib/types";
@@ -44,6 +45,7 @@ const db = {
   jobs: new Map<string, Job>(),
   watches: new Map<string, Watch>(),
   live: new Map<string, LiveSession>(),
+  captions: new Map<string, CaptionText>(),
   settings: {
     proxy_height: 480, export_max_height: 2160, cookies_file: "", cookies_from_browser: "", whisper_model: "auto",
     whisper_language: "", whisper_device: "auto", encoder: "auto", prefer_gpu: true, ai_metadata: "local",
@@ -444,6 +446,29 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
       const hooks = ["Niemand hat damit gerechnet 😳", "Chat ist komplett eskaliert", "Das musst du gesehen haben", "Der Moment des Jahres?"];
       clip.post = { ...post(clip.title, "Valorant"), title: `${hooks[Math.floor(rnd() * hooks.length)]} – ${clip.title}`, source: ai ? "Claude (Demo)" : "lokal" };
       return clip;
+    }
+    if (c === "captions") {
+      const key = clip.id;
+      if (M === "DELETE") { db.captions.delete(key); return undefined; }
+      if (M === "PUT") {
+        const segs = (body.segments as { words: { start: number; end: number; word: string; p?: number }[] }[]).map((s) => {
+          const words = s.words.filter((w) => w.word.trim());
+          return { start: words[0]?.start ?? 0, end: words.at(-1)?.end ?? 0, text: words.map((w) => w.word.trim()).join(" "), words };
+        }).filter((s) => s.words.length);
+        const v = { start: clip.start, end: clip.end, edited: true, segments: segs };
+        db.captions.set(key, v);
+        return v;
+      }
+      if (seg[3] === "prepare") {
+        return runJob("captions", d.p.id, key, [[0, "Untertitel werden genau erkannt"]], 3, () => {
+          const segs = d.transcript.filter((s) => s.end > clip.start && s.start < clip.end).map((s) => ({
+            ...s, words: s.words.map((w, i) => ({ ...w, p: i % 7 === 3 ? 0.42 : 0.93 })),
+          }));
+          db.captions.set(key, { start: clip.start, end: clip.end, edited: false, segments: segs });
+          return { clip_id: key };
+        });
+      }
+      return db.captions.get(key) ?? { start: clip.start, end: clip.end, edited: false, segments: null };
     }
     if (c === "export") {
       const ex = makeExport(clip, body);

@@ -379,3 +379,14 @@ body:has(.dock) .page-inner { padding-bottom: 140px; }
 .card-delete:hover { background: var(--danger); }
 @media (hover: none) { .card-delete { opacity: 1; } }
 .lib-card .card-delete { top: auto; right: auto; bottom: 10px; left: 10px; }
+
+/* Untertitel-Text bearbeiten */
+.cap-words { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow: auto; padding: 2px; }
+.cap-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.cap-line .ts { font-size: var(--text-2xs); color: var(--fg-subtle); background: none; border: 0; padding: 0 6px 0 0; cursor: pointer; }
+.cap-word { font: inherit; font-size: var(--text-sm); color: var(--fg); background: var(--glass-hover); border: 0.5px solid transparent; border-radius: 6px; padding: 2px 5px; min-width: 2ch; field-sizing: content; }
+.cap-word:focus { outline: none; border-color: var(--accent); background: var(--accent-soft); }
+.cap-word.unsure { background: rgb(255 159 10 / 0.2); border-color: rgb(255 159 10 / 0.55); }
+.cap-word.active { box-shadow: 0 0 0 1.5px var(--accent); }
+.cap-word.deleted { opacity: 0.45; text-decoration: line-through; min-width: 3ch; }
+.word-unsure-hint { color: rgb(220 130 0); font-weight: 600; }

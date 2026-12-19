@@ -2,6 +2,7 @@ import { demoMedia } from "../demo/urls";
 import type {
   CaptionCatalog,
   CaptionOpts,
+  CaptionText,
   Analysis, ApiErrorBody, AudioData, Calibration, Clip, Export, ExportSettings, Job, LiveSession, PostText, Project,
   Rect, Settings, StorageUsage, CleanupResult, SystemReport, Transcript, Watch,
 } from "./types";
@@ -57,6 +58,10 @@ export const api = {
   analyze: (id: string, opts: Record<string, unknown>) => req<Job>("POST", `/projects/${id}/analyze`, opts),
   audio: (id: string) => req<AudioData>("GET", `/projects/${id}/audio`),
   transcript: (id: string) => req<Transcript>("GET", `/projects/${id}/transcript`),
+  captions: (cid: string) => req<CaptionText>("GET", `/clips/${cid}/captions`),
+  prepareCaptions: (cid: string) => req<Job>("POST", `/clips/${cid}/captions/prepare`),
+  saveCaptions: (cid: string, segments: NonNullable<CaptionText["segments"]>) => req<CaptionText>("PUT", `/clips/${cid}/captions`, { segments }),
+  resetCaptions: (cid: string) => req<void>("DELETE", `/clips/${cid}/captions`),
   analysis: (id: string) => req<Analysis>("GET", `/projects/${id}/analysis`),
   detectFacecam: (id: string, start: number, end: number) =>
     req<{ facecam: Rect | null; coverage: number; detector: string }>("POST", `/projects/${id}/facecam`, { start, end }),

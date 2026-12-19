@@ -10,6 +10,7 @@ import { fmtBytes } from "../../lib/format";
 import { useJobs } from "../../lib/live";
 import type { Clip, ExportSettings, Project } from "../../lib/types";
 import { CaptionPanel } from "./CaptionPanel";
+import { CaptionTextEditor } from "./CaptionTextEditor";
 import { useEditor } from "./store";
 
 const LAYOUTS: { id: ExportSettings["layout"]; label: string; icon: ReactNode; hint: string }[] = [
@@ -114,6 +115,7 @@ export function ExportPanel({ project, clip }: { project: Project; clip: Clip | 
       </div>
 
       <CaptionPanel project={project} clip={clip} />
+      {clip && settings.captions !== "none" && <CaptionTextEditor clip={clip} />}
 
       <div className="opt-group">
         <span className="eyebrow">Qualität</span>

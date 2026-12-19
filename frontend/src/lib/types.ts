@@ -178,7 +178,7 @@ export type Export = {
 
 export type Job = {
   id: string;
-  kind: "ingest" | "analyze" | "render";
+  kind: "ingest" | "analyze" | "render" | "captions";
   project_id: string;
   ref_id: string;
   status: "queued" | "running" | "done" | "error" | "cancelled";
@@ -190,6 +190,8 @@ export type Job = {
 };
 
 export type Segment = { start: number; end: number; text: string; words: { start: number; end: number; word: string }[] };
+export type CaptionWord = { start: number; end: number; word: string; p?: number | null };
+export type CaptionText = { start: number; end: number; edited: boolean; segments: { start: number; end: number; text: string; words: CaptionWord[] }[] | null };
 export type Transcript = { language: string; model: string; segments: Segment[] };
 export type AudioData = { peaks: number[]; peaks_per_sec: number; loudness: number[] };
 export type Highlight = { start: number; end: number; peak: number; score: number; reasons: string[]; title: string };

@@ -46,6 +46,14 @@ Highlights: **Beim Export wird der gewählte Clip automatisch noch einmal mit de
 Sekunde Clip), die Untertitel stammen also immer aus der genauen Fassung. Wer „Genau (CPU)“ einstellt und neu
 analysiert, bekommt auch das ganze Projekt-Transkript neu.
 
+### Untertitel-Text prüfen und korrigieren
+
+Bei Rufen, Musik oder verstellten Stimmen liegt auch das beste Modell mal daneben. Im Editor unter **Export →
+Untertitel-Text → „Text prüfen & bearbeiten“** erkennt ClipForge den Clip genau neu (large-v3, Sprache übers ganze
+Video). Danach ist jedes Wort ein Eingabefeld: tippen zum Korrigieren, leeren zum Löschen. Unsichere Wörter sind orange
+markiert, Klick auf ein Wort springt im Player dorthin. Die Wort-Zeiten bleiben erhalten. Der Export nutzt genau diesen
+Text; wird der Clip später verlängert, muss der Text neu geprüft werden.
+
 Die App prüft alles unter **Einstellungen → Systemprüfung** und zeigt den passenden Installationsbefehl, wenn etwas fehlt.
 
 ## Nutzung

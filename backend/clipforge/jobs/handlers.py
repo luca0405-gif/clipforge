@@ -22,7 +22,7 @@ from ..core.paths import project_dir
 from ..db.models import Clip, Export, Project
 from ..db.session import session_scope
 from ..publish.metadata import generate_post
-from ..render.pipeline import render_export
+from ..render.pipeline import prepare_captions, render_export
 from ..sources import ytdlp
 from ..sources.media import check_disk, probe, run_ffmpeg
 from ..sources.twitch_chat import download_chat, load_messages
@@ -339,8 +339,21 @@ def render(ctx: JobContext) -> dict:
     return result
 
 
+# ---------------------------------------------------------------------------------------------- captions
+def captions(ctx: JobContext) -> dict:
+    """Genauen Untertitel-Text eines Clips zum Prüfen/Bearbeiten im Editor erzeugen."""
+    with session_scope() as s:
+        clip = s.get(Clip, ctx.ref_id)
+        project = s.get(Project, clip.project_id) if clip else None
+        if not clip or not project:
+            raise ClipError(ErrorCode.NOT_FOUND, "Clip oder Projekt wurde gelöscht.")
+    data = prepare_captions(project, clip, ctx)
+    return {"clip_id": clip.id, "words": sum(len(x["words"]) for x in data["segments"])}
+
+
 def register_all(manager: JobManager) -> None:
     s = get_settings()
     manager.register("ingest", ingest, limit=s.max_parallel_downloads)
     manager.register("analyze", analyze, limit=1)
     manager.register("render", render, limit=s.max_parallel_renders)
+    manager.register("captions", captions, limit=1)

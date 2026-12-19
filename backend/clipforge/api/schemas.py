@@ -127,3 +127,21 @@ class WatchUpdate(BaseModel):
 
 class PublishedAdd(BaseModel):
     url: str = Field(min_length=8, max_length=500)
+
+
+class CaptionWord(BaseModel):
+    start: float
+    end: float
+    word: str = Field(max_length=200)
+    p: float | None = None
+
+
+class CaptionSegment(BaseModel):
+    start: float = 0.0
+    end: float = 0.0
+    text: str = ""
+    words: list[CaptionWord]
+
+
+class CaptionText(BaseModel):
+    segments: list[CaptionSegment] = Field(max_length=5000)

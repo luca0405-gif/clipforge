@@ -8,7 +8,7 @@ import { api } from "../lib/api";
 import { useJobs } from "../lib/live";
 import { Button, Progress } from "./ui";
 
-const LABEL = { ingest: "Import", analyze: "Analyse", render: "Export" } as const;
+const LABEL = { ingest: "Import", analyze: "Analyse", render: "Export", captions: "Untertitel-Text" } as const;
 
 export function JobsDock() {
   const jobs = useJobs((s) => s.jobs);
