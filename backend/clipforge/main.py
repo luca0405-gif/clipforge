@@ -1,0 +1,106 @@
+"""ClipForge – App-Einstieg: FastAPI + Job-Manager + ausgelieferte Web-UI."""
+from __future__ import annotations
+
+import logging
+import os
+import webbrowser
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from .api.routes import router
+from .core.config import get_settings
+from .core.errors import ClipError
+from .db.session import get_engine
+from .feedback.stats import stats_refresher
+from .jobs.handlers import register_all
+from .jobs.manager import manager
+from .live.recorder import live_manager
+from .live.watcher import watcher
+from .system.cleanup import janitor
+
+log = logging.getLogger("clipforge")
+
+
+def _frontend_dist() -> Path | None:
+    env = os.environ.get("CLIPFORGE_FRONTEND_DIST")
+    candidates = [Path(env)] if env else []
+    candidates.append(Path(__file__).resolve().parents[2] / "frontend" / "dist")
+    for c in candidates:
+        if (c / "index.html").exists():
+            return c
+    return None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    get_settings()
+    get_engine()
+    if not manager.handlers:
+        register_all(manager)
+    await manager.start()
+    if not os.environ.get("CLIPFORGE_NO_BACKGROUND"):
+        watcher.start()
+        stats_refresher.start()
+        janitor.start()
+    yield
+    await watcher.stop()
+    await stats_refresher.stop()
+    await janitor.stop()
+    await manager.stop()
+    live_manager.stop_all()
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="ClipForge", version="0.1.0", lifespan=lifespan)
+    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+                       allow_methods=["*"], allow_headers=["*"])
+
+    @app.exception_handler(ClipError)
+    async def clip_error(_: Request, exc: ClipError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status, content={"error": exc.to_dict()})
+
+    @app.exception_handler(Exception)
+    async def unknown_error(_: Request, exc: Exception) -> JSONResponse:
+        log.exception("Unerwarteter Fehler")
+        return JSONResponse(status_code=500, content={"error": {"code": "INTERNAL", "message": str(exc),
+                                                                "hint": "", "detail": ""}})
+
+    app.include_router(router)
+
+    dist = _frontend_dist()
+    if dist:
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        async def spa(path: str):
+            f = dist / path
+            if path and f.is_file() and dist in f.resolve().parents:
+                return FileResponse(f)
+            return FileResponse(dist / "index.html")
+    return app
+
+
+app = create_app()
+
+
+def run() -> None:
+    import uvicorn
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    s = get_settings()
+    url = f"http://{s.host}:{s.port}"
+    if not os.environ.get("CLIPFORGE_NO_BROWSER"):
+        import threading
+
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    log.info("ClipForge läuft auf %s – Daten in %s", url, s.data_dir)
+    uvicorn.run(app, host=s.host, port=s.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    run()

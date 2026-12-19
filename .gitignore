@@ -9,3 +9,5 @@ frontend/test-results/
 frontend/playwright-report/
 *.log
 .env
+frontend/dist-demo/
+*.tsbuildinfo

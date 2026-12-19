@@ -1,0 +1,55 @@
+[project]
+name = "clipforge"
+version = "0.1.0"
+description = "Lokale Clip-App für YouTube & Twitch (Backend)"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "sqlmodel>=0.0.22",
+  "pydantic-settings>=2.4",
+  "yt-dlp[default]>=2026.11.1",
+  "faster-whisper>=1.1",
+  # faster-whisper 1.2.x ruft av.open(..., metadata_errors=…) auf – PyAV 19 hat das Argument entfernt
+  "av>=12,<19",
+  # Windows-Zertifikatsspeicher nutzen (Virenscanner wie Norton/Kaspersky signieren HTTPS neu)
+  "truststore>=0.10",
+  "scenedetect>=0.6.5",
+  "opencv-python-headless>=4.10",
+  "numpy>=1.26",
+  "streamlink>=7.0",
+  "anthropic>=1.0",
+]
+
+[project.optional-dependencies]
+faces = ["mediapipe>=0.10.14"]
+# NVIDIA-GPU für Whisper (cuBLAS + cuDNN 9 für CTranslate2)
+cuda = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10"]
+
+[project.scripts]
+clipforge = "clipforge.main:run"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "httpx>=0.27", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["clipforge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = [".", "tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "W"]
+ignore = ["B008", "E501"]  # FastAPI Depends(); Formatierung übernimmt ruff format
