@@ -35,7 +35,8 @@ $Version = (git -C $Root rev-parse HEAD 2>$null)
 if (Test-ClipForge) {
   $Running = if (Test-Path $Stamp) { Get-Content $Stamp -ErrorAction SilentlyContinue } else { "" }
   $Busy = @()
-  try { $Busy = @(Invoke-RestMethod "$Url/api/jobs?active=true" -TimeoutSec 3) } catch {}
+  # „| ForEach-Object“ entrollt das JSON-Array: PowerShell 5.1 zählt sonst eine leere Liste [] als 1 Eintrag
+  try { $Busy = @(Invoke-RestMethod "$Url/api/jobs?active=true" -TimeoutSec 3 | ForEach-Object { $_ }) } catch {}
   if ($Version -and $Running -and $Running -ne $Version -and $Busy.Count -gt 0) {
     # Nicht mitten in einer Analyse oder einem Export neu starten
     Write-Host "Neue Version wartet – es läuft gerade eine Aufgabe. Nach dem Ende ClipForge erneut starten." -ForegroundColor Yellow
