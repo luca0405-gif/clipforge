@@ -12,7 +12,7 @@ const SELECTS: Record<string, { label: string; options: [string, string][] }> = 
   quality: { label: "Standard-Qualität", options: [["max", "Maximal (NVENC p7 Zwei-Pass bzw. x264 slow CRF 16)"], ["high", "Hoch (GPU, CQ 19)"], ["fast", "Schnell"]] },
   encoder: { label: "Encoder", options: [["auto", "Automatisch (siehe GPU bevorzugen)"], ["libx264", "x264 (CPU)"], ["h264_nvenc", "NVIDIA NVENC"], ["h264_qsv", "Intel Quick Sync"], ["h264_amf", "AMD AMF"]] },
   whisper_model: { label: "Whisper-Modell", options: [["auto", "Automatisch (GPU: large-v3, CPU: large-v3-turbo)"], ["large-v3", "large-v3 (beste Qualität)"], ["large-v3-turbo", "large-v3-turbo"], ["medium", "medium"], ["small", "small (schnell)"], ["base", "base"]] },
-  whisper_device: { label: "Whisper-Gerät", options: [["auto", "Automatisch"], ["cuda", "GPU (CUDA)"], ["cpu", "CPU"]] },
+  whisper_device: { label: "Transkription", options: [["auto", "Automatisch (schnellste)"], ["vulkan", "Schnell (GPU, Vulkan)"], ["cuda", "GPU (NVIDIA CUDA)"], ["cpu", "Genau (CPU)"]] },
   ai_metadata: { label: "Upload-Texte (Titel, Beschreibung, Hashtags)", options: [["auto", "Claude, falls Zugang vorhanden – sonst lokal"], ["claude", "Immer Claude"], ["local", "Nur lokal (ohne KI)"]] },
   cookies_from_browser: { label: "Cookies aus Browser (für Login/Alter/Mitglieder)", options: [["", "Keine"], ["firefox", "Firefox"], ["chrome", "Chrome"], ["edge", "Edge"], ["brave", "Brave"]] },
 };

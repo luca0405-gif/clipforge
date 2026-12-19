@@ -218,4 +218,11 @@ def system_report() -> dict:
         "binaries": [asdict(b) for b in check_all()],
         "encoders": available_encoders(),
         "cuda": cuda_available(),
+        "whisper_gpu": _whisper_gpu(),
     }
+
+
+def _whisper_gpu() -> bool:
+    from ..analysis.whisper_gpu import filter_available
+
+    return filter_available()

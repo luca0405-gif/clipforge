@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     # Transkription
     whisper_model: WhisperModel = "auto"
     whisper_language: str = ""  # leer = automatisch
-    whisper_device: Literal["auto", "cpu", "cuda"] = "auto"
+    whisper_device: Literal["auto", "cpu", "cuda", "vulkan"] = "auto"  # vulkan = whisper.cpp in ffmpeg
 
     # Render
     encoder: Literal["auto", "libx264", "h264_nvenc", "h264_qsv", "h264_amf"] = "auto"

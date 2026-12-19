@@ -1,4 +1,8 @@
-"""Transkription mit faster-whisper (SYSTRAN/faster-whisper, MIT) inkl. Wort-Zeitstempeln."""
+"""Transkription inkl. Wort-Zeitstempeln.
+
+- „Genau“: faster-whisper (SYSTRAN/faster-whisper, MIT) auf CPU oder CUDA.
+- „Schnell (GPU)“: whisper.cpp im ffmpeg-Filter über Vulkan – läuft auch auf AMD/Intel (siehe whisper_gpu.py).
+"""
 from __future__ import annotations
 
 import logging
@@ -8,6 +12,7 @@ from pathlib import Path
 from ..core.config import get_settings
 from ..core.errors import ClipError, ErrorCode
 from ..system.binaries import cuda_available
+from . import whisper_gpu
 
 log = logging.getLogger("clipforge.whisper")
 
@@ -18,10 +23,11 @@ def pick_model() -> tuple[str, str, str]:
     s = get_settings()
     device = s.whisper_device
     if device == "auto":
-        device = "cuda" if cuda_available() else "cpu"
+        # NVIDIA → CUDA; sonst whisper.cpp über Vulkan (AMD/Intel, ~6× schneller als CPU), falls ffmpeg es kann
+        device = "cuda" if cuda_available() else ("vulkan" if whisper_gpu.filter_available() else "cpu")
     model = s.whisper_model
     if model == "auto":
-        # Maximale Qualität: auf der GPU large-v3, auf der CPU das deutlich schnellere large-v3-turbo
+        # Maximale Qualität: mit CUDA large-v3, sonst das deutlich schnellere large-v3-turbo
         model = "large-v3" if device == "cuda" else "large-v3-turbo"
     compute = "float16" if device == "cuda" else "int8"
     return model, device, compute
@@ -57,6 +63,16 @@ def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], Non
     from ..system.binaries import NO_WINDOW, ffmpeg_path
 
     model_name, device, compute = pick_model()
+    if device == "vulkan":
+        try:
+            return _transcribe_vulkan(src, duration, model_name, on_progress=on_progress,
+                                      check_cancel=check_cancel, partial=partial)
+        except ClipError as e:
+            if get_settings().whisper_device != "auto":
+                raise
+            # Automatik: bei Treiber-/Vulkan-Problemen still auf die CPU ausweichen
+            log.warning("GPU-Transkription fehlgeschlagen, weiche auf CPU aus: %s %s", e.message, e.detail)
+            model_name, device, compute = model_name, "cpu", "int8"
     lang = get_settings().whisper_language or None
     done: list[dict] = []
     if partial and partial.exists():
@@ -130,3 +146,52 @@ def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], Non
     if partial:
         partial.unlink(missing_ok=True)
     return {"language": lang or "", "model": model_name, "device": device, "segments": out}
+
+
+def _load_partial(partial: Path | None, key: str) -> tuple[list[dict], str | None]:
+    import json
+
+    if partial and partial.exists():
+        try:
+            prev = json.loads(partial.read_text(encoding="utf-8"))
+            if prev.get("model") == key:
+                return prev.get("segments") or [], prev.get("language")
+        except (OSError, ValueError):
+            pass
+    return [], None
+
+
+def _write_partial(partial: Path | None, key: str, lang: str | None, segments: list[dict]) -> None:
+    import json
+
+    if not partial:
+        return
+    tmp = partial.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"language": lang, "model": key, "segments": segments}, ensure_ascii=False),
+                   encoding="utf-8")
+    tmp.replace(partial)
+
+
+def _transcribe_vulkan(src: Path, duration: float, model_name: str, *,
+                       on_progress: Callable[[float], None] | None,
+                       check_cancel: Callable[[], None] | None, partial: Path | None) -> dict:
+    key = f"{model_name}@vulkan"
+    lang = get_settings().whisper_language or None
+    done, prev_lang = _load_partial(partial, key)
+    lang = lang or prev_lang
+    offset = float(done[-1]["end"]) if done else 0.0
+    if offset >= duration - 1:
+        return {"language": lang or "", "model": model_name, "device": "vulkan", "segments": done}
+    if on_progress and duration > 0 and offset:
+        on_progress(offset / duration)
+
+    def keep(segs: list[dict]) -> None:
+        _write_partial(partial, key, lang, done + segs)
+
+    segs, detected = whisper_gpu.transcribe_gpu(
+        src, duration, model=model_name, language=lang or "", offset=offset, on_progress=on_progress,
+        check_cancel=check_cancel, on_segments=keep)
+    out = done + segs
+    if partial:
+        partial.unlink(missing_ok=True)
+    return {"language": lang or detected or "", "model": model_name, "device": "vulkan", "segments": out}

@@ -28,6 +28,18 @@ Daten (Projekte, Exporte, Modelle, Einstellungen) liegen in `%USERPROFILE%\ClipF
 | Deno | für YouTube | JS-Runtime, die yt-dlp seit Ende 2025 für YouTube braucht | `winget install DenoLand.Deno` |
 | TwitchDownloaderCLI | optional | Twitch-Chat als Highlight-Signal | `setup.ps1 -TwitchChat` |
 | NVIDIA-GPU + Treiber | optional | Whisper large-v3 auf der GPU, NVENC | `setup.ps1 -Cuda` |
+| AMD/Intel-GPU + ffmpeg ≥ 8 mit whisper | optional | Schnelle Transkription über Vulkan | im Gyan-Build enthalten |
+
+### Schnelle Transkription auf AMD/Intel-Grafikkarten
+
+ffmpeg ab Version 8 bringt whisper.cpp als Filter mit, der über **Vulkan** auf jeder aktuellen Grafikkarte läuft.
+ClipForge nutzt das automatisch, wenn keine NVIDIA-Karte (CUDA) da ist (Einstellung **Transkription → Automatisch**
+oder **Schnell (GPU, Vulkan)**). Beim ersten Mal werden `ggml-large-v3-turbo.bin` (~1,5 GB) und das Silero-VAD-Modell
+(~0,9 MB) von huggingface.co nach `data/models/ggml` geladen.
+
+Gemessen auf einer RX 9070 XT (4 min Ton, large-v3-turbo): **24 s auf der GPU statt 151 s auf der CPU**. Der Text ist
+fast gleich, die Wort-Zeiten weichen im Mittel ~0,13 s von faster-whisper ab. Wer die genauesten Wort-Zeiten will,
+stellt **Genau (CPU)** ein. Scheitert die GPU (Treiber, Vulkan), weicht „Automatisch“ von selbst auf die CPU aus.
 
 Die App prüft alles unter **Einstellungen → Systemprüfung** und zeigt den passenden Installationsbefehl, wenn etwas fehlt.
 
