@@ -100,11 +100,44 @@ def saved_captions(project_id: str, clip: Clip) -> dict | None:
     return None
 
 
+def _max_word_dur(word: str) -> float:
+    return 0.6 + 0.09 * len(word.strip())
+
+
+def cap_word_times(segments: list[dict]) -> list[dict]:
+    """Überlange Wörter kürzen: Whisper hängt Pausen, Musik oder Rufe gern an ein Wort (z. B. „bin“ 7 s lang)."""
+    for seg in segments:
+        words = seg.get("words") or []
+        for w in words:
+            w["end"] = round(min(w["end"], w["start"] + _max_word_dur(w["word"])), 3)
+        if words:
+            seg["end"] = max(w["end"] for w in words)
+    return segments
+
+
+def _split_words(words: list[dict]) -> list[dict]:
+    """Ein Feld mit Leerzeichen („ich bin“) wird zu mehreren Wörtern; die Zeit wird nach Länge aufgeteilt."""
+    out = []
+    for w in words:
+        parts = str(w.get("word", "")).split()
+        if len(parts) <= 1:
+            out.append(w)
+            continue
+        total = sum(len(p) for p in parts)
+        t = w["start"]
+        for p in parts:
+            d = (w["end"] - w["start"]) * len(p) / total
+            out.append({**w, "start": round(t, 3), "end": round(t + d, 3), "word": " " + p})
+            t += d
+    return out
+
+
 def save_captions(project_id: str, clip: Clip, segments: list[dict], edited: bool) -> dict:
     lo, hi = clip.start - 0.5, clip.end + 0.5
     segs = []
     for seg in segments:
-        words = [w for w in seg.get("words") or [] if str(w.get("word", "")).strip() and w["end"] > lo and w["start"] < hi]
+        words = [w for w in _split_words(seg.get("words") or [])
+                 if str(w.get("word", "")).strip() and w["end"] > lo and w["start"] < hi]
         if not words:
             continue
         segs.append({"start": words[0]["start"], "end": words[-1]["end"],
@@ -186,7 +219,7 @@ def _range_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: fl
         for w in seg["words"]:
             w["start"] += s0
             w["end"] += s0
-    return res["segments"]
+    return cap_word_times(res["segments"])
 
 
 def _checkpoint(work: Path, name: str, key: Any, fn: Callable[[], Any]) -> Any:

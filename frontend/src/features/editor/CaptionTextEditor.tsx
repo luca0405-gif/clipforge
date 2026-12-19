@@ -39,7 +39,7 @@ export function CaptionTextEditor({ clip }: { clip: Clip }) {
   const reset = useMutation({ mutationFn: () => api.resetCaptions(clip.id), onSuccess: () => qc.invalidateQueries({ queryKey: ["captions", clip.id] }) });
 
   const setWord = (si: number, wi: number, word: string) =>
-    setDraft((d) => d && d.map((s, i) => (i !== si ? s : { ...s, words: s.words.map((w, j) => (j !== wi ? w : { ...w, word: word ? ` ${word.trimStart()}` : "" })) })));
+    setDraft((d) => d && d.map((s, i) => (i !== si ? s : { ...s, words: s.words.map((w, j) => (j !== wi ? w : { ...w, word: word.trim() ? ` ${word.trimStart()}` : "" })) })));
   const unsure = (draft ?? []).reduce((n, s) => n + s.words.filter((w) => (w.p ?? 1) < UNSURE).length, 0);
 
   return (
@@ -62,7 +62,7 @@ export function CaptionTextEditor({ clip }: { clip: Clip }) {
       {draft && !running && (
         <>
           <span className="subtle" style={{ fontSize: "var(--text-2xs)" }}>
-            Wort anklicken und tippen · leer = löschen · {unsure ? <span className="word-unsure-hint">{unsure} unsichere Wörter markiert</span> : "alle Wörter sicher erkannt"}
+            Wort anklicken und tippen · Leerzeichen = Wort einfügen · leer = löschen · {unsure ? <span className="word-unsure-hint">{unsure} unsichere Wörter markiert</span> : "alle Wörter sicher erkannt"}
             {cap.data?.edited && " · bearbeitet"}
           </span>
           <div className="cap-words">
@@ -73,7 +73,7 @@ export function CaptionTextEditor({ clip }: { clip: Clip }) {
                   const active = time >= w.start && time < w.end;
                   const cls = `cap-word${(w.p ?? 1) < UNSURE ? " unsure" : ""}${active ? " active" : ""}${!w.word.trim() ? " deleted" : ""}`;
                   return (
-                    <input key={wi} className={cls} value={w.word.trim()} size={Math.max(2, w.word.trim().length)}
+                    <input key={wi} className={cls} value={w.word.replace(/^ /, "")} size={Math.max(2, w.word.trim().length)}
                       aria-label={`Wort ${wi + 1}`} onFocus={() => seek(w.start)}
                       onChange={(e) => setWord(si, wi, e.target.value)} />
                   );

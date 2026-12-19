@@ -55,3 +55,12 @@ def test_prepare_edit_and_export_uses_edited_text(client, sample_video, monkeypa
     client.patch(f"/api/clips/{clip['id']}", json={"end": 40.0})
     assert client.get(f"/api/clips/{clip['id']}/captions").json()["segments"] is None
     assert client.delete(f"/api/clips/{clip['id']}/captions").status_code == 204
+
+
+def test_split_words_and_cap_long_words():
+    from clipforge.render.pipeline import _split_words, cap_word_times
+
+    words = _split_words([{"start": 1.0, "end": 2.0, "word": " ich bin", "p": 0.5}])
+    assert [w["word"] for w in words] == [" ich", " bin"] and words[0]["end"] == words[1]["start"]
+    segs = cap_word_times([{"start": 12.7, "end": 20.2, "words": [{"start": 12.7, "end": 20.2, "word": " bin"}]}])
+    assert segs[0]["words"][0]["end"] < 14 and segs[0]["end"] == segs[0]["words"][0]["end"]
