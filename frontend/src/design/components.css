@@ -371,3 +371,11 @@
 /* Eingeklapptes Aufgaben-Dock lässt unten Platz, damit „Clip exportieren“ erreichbar bleibt */
 body:has(.dock) .inspector-body { padding-bottom: 76px; }
 body:has(.dock) .page-inner { padding-bottom: 140px; }
+/* Löschen direkt auf der Projektkarte (erscheint beim Überfahren, auf Touch immer) */
+.card-delete { position: absolute; right: 10px; top: 10px; z-index: 2; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  color: #fff; background: rgb(0 0 0 / 0.45); backdrop-filter: blur(10px); opacity: 0; transition: opacity var(--dur-fast), background var(--dur-fast); }
+.card-delete svg { width: 15px; height: 15px; }
+.project-card:hover .card-delete, .project-card:focus-within .card-delete, .lib-card:hover .card-delete, .lib-card:focus-within .card-delete { opacity: 1; }
+.card-delete:hover { background: var(--danger); }
+@media (hover: none) { .card-delete { opacity: 1; } }
+.lib-card .card-delete { top: auto; right: auto; bottom: 10px; left: 10px; }

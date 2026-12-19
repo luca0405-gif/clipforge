@@ -139,8 +139,14 @@ export function LibraryPage() {
                                   onClick={(ev) => { ev.stopPropagation(); api.resumeExport(e.id).then(() => { toast.success("Export wird fortgesetzt", "Fertige Zwischenschritte werden übersprungen."); qc.invalidateQueries({ queryKey: ["exports"] }); }).catch((err) => toast.error(err)); }}>
                                   <RotateCcw />Fortsetzen
                                 </span>
+                                <span role="button" tabIndex={0} className="btn sm ghost" data-testid="delete-export"
+                                  onClick={(ev) => { ev.stopPropagation(); if (window.confirm("Diesen Export löschen?")) del.mutate(e.id); }}>
+                                  <Trash2 />Löschen
+                                </span>
                               </div>}
                         </div>}
+                    {!busy && <span role="button" tabIndex={0} className="card-delete" aria-label="Export löschen" title="Export löschen" data-testid="delete-export-card"
+                      onClick={(ev) => { ev.stopPropagation(); if (window.confirm(`„${e.title}“ löschen?`)) del.mutate(e.id); }}><Trash2 /></span>}
                     <span className="badge">{e.aspect}</span>
                     {e.duration > 0 && <span className="badge duration tnum">{fmtTime(e.duration)}</span>}
                     {e.virality > 0 && <ViralityBadge score={e.virality} rank={sort === "viral" ? rank.get(e.id) : undefined} />}

@@ -62,7 +62,7 @@ export function EditorPage() {
   const analyze = useMutation({ mutationFn: () => api.analyze(id, { transcribe: true }), onError: (e) => toast.error(e) });
   const retry = useMutation({ mutationFn: () => api.retryProject(id), onSuccess: () => project.refetch(), onError: (e) => toast.error(e) });
   const restore = useMutation({ mutationFn: () => api.restoreMedia(id), onSuccess: () => project.refetch(), onError: (e) => toast.error(e) });
-  const remove = useMutation({ mutationFn: () => api.deleteProject(id), onSuccess: () => { qc.invalidateQueries({ queryKey: ["projects"] }); nav("/projects"); } });
+  const remove = useMutation({ mutationFn: () => window.confirm("Projekt löschen?\n\nDas Quellvideo, alle Clips und alle Exporte dieses Projekts werden entfernt.") ? api.deleteProject(id) : Promise.reject(null), onError: (e) => e && toast.error(e), onSuccess: () => { qc.invalidateQueries({ queryKey: ["projects"] }); nav("/projects"); } });
 
   // Regionen-Änderungen gebündelt speichern
   const pending = useRef<Map<string, number>>(new Map());
@@ -138,6 +138,7 @@ export function EditorPage() {
           <strong className="grow" style={{ fontSize: "var(--text-sm)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.title}</strong>
           {analyzing && <span className="badge accent"><span className="dot pulse" />{job?.stage || "Analyse"} {job ? `${Math.round(job.progress * 100)} %` : ""}</span>}
           <span className="subtle" style={{ fontSize: "var(--text-xs)" }}>{p.channel}</span>
+          <Button size="sm" icon variant="ghost" aria-label="Projekt löschen" title="Projekt löschen" onClick={() => remove.mutate()} data-testid="delete-project-editor"><Trash2 /></Button>
         </div>
         <Timeline audio={audio.data} analysis={analysis.data} clips={clips.data ?? []} onClipChange={onClipChange}
           onSelect={(cid) => { useEditor.setState({ selectedId: cid }); if (cid) { const c = clips.data?.find((x) => x.id === cid); if (c) useEditor.setState({ inPoint: c.start, outPoint: c.end }); } }} />

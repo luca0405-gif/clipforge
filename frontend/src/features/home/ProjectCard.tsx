@@ -1,4 +1,5 @@
-import { Clapperboard, FileVideo, HardDrive, MonitorPlay as Youtube, RotateCcw, Tv } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Clapperboard, FileVideo, HardDrive, MonitorPlay as Youtube, RotateCcw, Trash2, Tv } from "lucide-react";
 import { motion } from "motion/react";
 import { useNavigate } from "react-router";
 import { toast } from "../../components/toasts";
@@ -22,7 +23,14 @@ export function ProjectCard({ p }: { p: Project }) {
   const nav = useNavigate();
   const m = useMotion();
   const job = useJobs((s) => Object.values(s.jobs).find((j) => j.project_id === p.id && j.kind !== "render" && (j.status === "running" || j.status === "queued")));
+  const qc = useQueryClient();
   const Icon = PLATFORM_ICON[p.platform] ?? Clapperboard;
+  const remove = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
+    if (!window.confirm(`„${p.title || p.url}“ löschen?\n\nDas Quellvideo, alle Clips und alle Exporte dieses Projekts werden entfernt.`)) return;
+    api.deleteProject(p.id).then(() => { qc.invalidateQueries({ queryKey: ["projects"] }); qc.invalidateQueries({ queryKey: ["exports"] }); toast.success("Projekt gelöscht"); })
+      .catch((err) => toast.error(err));
+  };
   const st = STATUS[p.status];
   return (
     <motion.button layout className="project-card glass refract" onClick={() => nav(`/p/${p.id}`)} {...m.list}
@@ -30,6 +38,8 @@ export function ProjectCard({ p }: { p: Project }) {
       <div className="thumb">
         {p.thumbnail || p.has_proxy ? <img src={p.thumbnail || `/api/projects/${p.id}/thumb`} alt="" loading="lazy" referrerPolicy="no-referrer" />
           : <div style={{ display: "grid", placeItems: "center", height: "100%" }}><Icon size={30} className="subtle" /></div>}
+        <span role="button" tabIndex={0} className="card-delete" aria-label="Projekt löschen" title="Projekt löschen" data-testid="delete-project"
+          onClick={remove} onKeyDown={(e) => e.key === "Enter" && remove(e)}><Trash2 /></span>
         <span className={`badge ${st.cls}`}>{(p.status === "ingesting" || p.status === "analyzing") && <span className="dot pulse" />}{st.label}</span>
         {p.duration > 0 && <span className="badge duration tnum">{fmtTime(p.duration)}</span>}
       </div>
