@@ -19,13 +19,13 @@ log = logging.getLogger("clipforge.whisper")
 _model_cache: dict[tuple, object] = {}
 
 
-def pick_model(device_override: str | None = None) -> tuple[str, str, str]:
+def pick_model(device_override: str | None = None, model_override: str | None = None) -> tuple[str, str, str]:
     s = get_settings()
     device = device_override or s.whisper_device
     if device == "auto":
         # NVIDIA → CUDA; sonst whisper.cpp über Vulkan (AMD/Intel, ~6× schneller als CPU), falls ffmpeg es kann
         device = "cuda" if cuda_available() else ("vulkan" if whisper_gpu.filter_available() else "cpu")
-    model = s.whisper_model
+    model = model_override or s.whisper_model
     if model == "auto":
         # Maximale Qualität: mit CUDA large-v3, sonst das deutlich schnellere large-v3-turbo
         model = "large-v3" if device == "cuda" else "large-v3-turbo"
@@ -51,7 +51,7 @@ def _load(model: str, device: str, compute: str):
 
 def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], None] | None = None,
                check_cancel: Callable[[], None] | None = None, partial: Path | None = None,
-               device: str | None = None, language: str | None = None) -> dict:
+               device: str | None = None, language: str | None = None, model: str | None = None) -> dict:
     """Transkribiert mit Wort-Zeitstempeln.
 
     partial: Zwischenstand-Datei. Sie wird laufend geschrieben; nach einem Abbruch oder Neustart geht es ab dem
@@ -63,7 +63,7 @@ def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], Non
 
     from ..system.binaries import NO_WINDOW, ffmpeg_path
 
-    model_name, device, compute = pick_model(device)
+    model_name, device, compute = pick_model(device, model)
     if device == "vulkan":
         try:
             return _transcribe_vulkan(src, duration, model_name, on_progress=on_progress,

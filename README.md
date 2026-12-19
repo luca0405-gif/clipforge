@@ -42,7 +42,7 @@ fast gleich, die Wort-Zeiten weichen im Mittel ~0,13 s von faster-whisper ab. We
 stellt **Genau (CPU)** ein. Scheitert die GPU (Treiber, Vulkan), weicht „Automatisch“ von selbst auf die CPU aus.
 
 Bei Musik, Rufen oder verstellten Stimmen ist die GPU-Fassung spürbar ungenauer. Sie dient deshalb nur zum Finden der
-Highlights: **Beim Export wird der gewählte Clip automatisch noch einmal genau auf der CPU transkribiert** (~1 s je
+Highlights: **Beim Export wird der gewählte Clip automatisch noch einmal mit dem genauesten Modell large-v3 auf der CPU transkribiert** (einige s je
 Sekunde Clip), die Untertitel stammen also immer aus der genauen Fassung. Wer „Genau (CPU)“ einstellt und neu
 analysiert, bekommt auch das ganze Projekt-Transkript neu.
 

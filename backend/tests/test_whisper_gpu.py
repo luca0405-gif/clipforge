@@ -158,14 +158,14 @@ def test_export_refines_gpu_transcript_on_cpu(tmp_path, monkeypatch):
     (pdir / "transcript.json").write_text(json.dumps({"device": "vulkan", "language": "de", "segments": gpu}))
     calls = {}
 
-    def fake_range(project, clip, ctx, a, b, *, device=None, language=None):
-        calls["args"] = (device, language)
+    def fake_range(project, clip, ctx, a, b, *, device=None, language=None, model=None):
+        calls["args"] = (device, language, model)
         return [{"start": 10, "end": 12, "text": "Der Kapitän wird abgelöst", "words": []}]
 
     monkeypatch.setattr(pipeline, "_range_transcript", fake_range)
     proj, clip = SimpleNamespace(id="x"), SimpleNamespace(id="c", start=10.0, end=20.0)
     segs = pipeline._clip_transcript(proj, clip, None, 0.1, 0.2)
-    assert calls["args"] == ("cpu", "de") and segs[0]["text"] == "Der Kapitän wird abgelöst"
+    assert calls["args"] == ("cpu", "de", "large-v3") and segs[0]["text"] == "Der Kapitän wird abgelöst"
 
     # Scheitert die CPU, bleibt der GPU-Text
     def boom(*a, **k):

@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from ..jobs.manager import JobContext
 
 log = logging.getLogger("clipforge.render")
+PRECISE_MODEL = "large-v3"  # genaueste Whisper-Stufe für die Untertitel beim Export
 # Sekunden ohne Fortschritt, nach denen ein hängendes ffmpeg beendet und neu gestartet wird
 STALL_TIMEOUT = 30.0
 STALL_RETRIES = 4
@@ -98,8 +99,9 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
         if data.get("device") != "vulkan":
             return data["segments"]
         try:
+            # Untertitel müssen exakt sein: für den kurzen Clip das volle large-v3 statt turbo
             return _range_transcript(project, clip, ctx, start_p, end_p, device="cpu",
-                                     language=data.get("language") or None)
+                                     language=data.get("language") or None, model=PRECISE_MODEL)
         except ClipError as e:
             log.warning("Genaue Clip-Transkription fehlgeschlagen, nutze GPU-Transkript: %s %s", e.message, e.detail)
             return data["segments"]
@@ -107,7 +109,8 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
 
 
 def _range_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: float, end_p: float, *,
-                      device: str | None = None, language: str | None = None) -> list[dict]:
+                      device: str | None = None, language: str | None = None,
+                      model: str | None = None) -> list[dict]:
     pdir = project_dir(project.id)
     src = pdir / "proxy.mp4" if (pdir / "proxy.mp4").exists() else Path(project.url)
     wav = pdir / f"range_{clip.id}.wav"
@@ -118,7 +121,7 @@ def _range_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: fl
                error_code=ErrorCode.TRANSCRIBE_FAILED, error_msg="Audio für Untertitel konnte nicht gelesen werden.")
     try:
         res = transcribe(wav, clip.end - s0 + pad, on_progress=ctx.sub(start_p, end_p), check_cancel=ctx.check_cancel,
-                         device=device, language=language)
+                         device=device, language=language, model=model)
     finally:
         wav.unlink(missing_ok=True)
     for seg in res["segments"]:
