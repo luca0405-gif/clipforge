@@ -5,8 +5,11 @@ NVIDIA-Karten – ohne CUDA und ohne zusätzliches Programm. Auf einer RX 9070 X
 gegenüber ~1,6× mit faster-whisper auf der CPU (gleiches Modell large-v3-turbo).
 
 - `max_len=1` lässt whisper.cpp jedes Wort als eigenes Segment mit Start/Ende ausgeben (Wort-Zeitstempel).
-- Mit dem Silero-VAD-Modell schneidet der Filter den Ton in Sprechpausen statt stur nach `queue` Sekunden –
-  sonst gehen an den Schnittstellen Wörter verloren.
+- Der Filter schneidet den Ton alle `queue` Sekunden. whisper.cpp arbeitet innerhalb eines Stücks selbst mit
+  gleitendem 30-s-Fenster und verliert dort nichts; nur an den Stück-Grenzen kann ein Wort fehlen. Darum ein langes
+  Stück (120 s) statt der im Benchmark genutzten 30 s.
+- Das Silero-VAD im Filter (Schnitt in Sprechpausen) ist bewusst AUS: ffmpeg rechnet es auf der CPU und jedes Mal
+  über den ganzen Puffer – auf dem PC lief die Transkription damit langsamer als komplett auf der CPU.
 - `destination=-` schreibt die JSON-Zeilen nach stdout; so gibt es Fortschritt und Abbruch in Echtzeit.
 """
 from __future__ import annotations
@@ -30,7 +33,7 @@ log = logging.getLogger("clipforge.whisper_gpu")
 MODEL_REPO = "ggerganov/whisper.cpp"
 VAD_REPO = "ggml-org/whisper-vad"
 VAD_FILE = "ggml-silero-v5.1.2.bin"
-QUEUE_SECONDS = 30  # Obergrenze je Stück; mit VAD wird vorher in einer Sprechpause geschnitten
+QUEUE_SECONDS = 120  # Stücklänge; Fortschritt kommt je Stück (bei ~10× Echtzeit etwa alle 12 s)
 
 # Segmentbildung aus den Einzelwörtern (ähnlich wie faster-whisper Sätze liefert)
 SEG_GAP = 0.8
@@ -59,8 +62,8 @@ def model_dir() -> Path:
     return d
 
 
-def ensure_models(model: str) -> tuple[Path, Path | None]:
-    """Lädt bei Bedarf ggml-<model>.bin (~1,5 GB bei large-v3-turbo) und das Silero-VAD-Modell (~0,9 MB)."""
+def ensure_models(model: str, vad: bool = False) -> tuple[Path, Path | None]:
+    """Lädt bei Bedarf ggml-<model>.bin (~1,5 GB bei large-v3-turbo) und optional das Silero-VAD-Modell."""
     d = model_dir()
     name = f"ggml-{model}.bin"
     path = d / name
@@ -73,21 +76,23 @@ def ensure_models(model: str) -> tuple[Path, Path | None]:
             raise ClipError(ErrorCode.TRANSCRIBE_FAILED, f"GPU-Whisper-Modell '{name}' konnte nicht geladen werden.",
                             "Beim ersten Start wird das Modell von huggingface.co geladen – Internet prüfen. "
                             "Sonst in den Einstellungen „Genau (CPU)“ wählen.", detail=str(e)) from e
-    vad: Path | None = d / VAD_FILE
-    if not vad.exists():
+    if not vad:
+        return path, None
+    vad_path: Path | None = d / VAD_FILE
+    if not vad_path.exists():
         try:
             from huggingface_hub import hf_hub_download
 
             hf_hub_download(VAD_REPO, VAD_FILE, local_dir=str(d))
         except Exception as e:  # noqa: BLE001 – ohne VAD geht es auch, nur mit festen Schnitten
             log.warning("VAD-Modell nicht verfügbar (%s) – schneide alle %s s", e, QUEUE_SECONDS)
-            vad = None
-    return path, vad
+            vad_path = None
+    return path, vad_path
 
 
-def build_filter(model_file: str, vad_file: str | None, language: str) -> str:
+def build_filter(model_file: str, vad_file: str | None, language: str, queue: int = QUEUE_SECONDS) -> str:
     """Filterkette. Dateinamen relativ zum Modellordner (cwd), damit Windows-Pfade nicht escaped werden müssen."""
-    opts = [f"model={model_file}", f"language={language or 'auto'}", f"queue={QUEUE_SECONDS}", "use_gpu=1",
+    opts = [f"model={model_file}", f"language={language or 'auto'}", f"queue={queue}", "use_gpu=1",
             "format=json", "max_len=1", "destination=-"]
     if vad_file:
         opts += [f"vad_model={vad_file}", "vad_min_silence_duration=0.3"]

@@ -61,7 +61,7 @@ def fake_ffmpeg(tmp_path, monkeypatch):
         "    sys.exit(0)\n"
         "ss = float(sys.argv[sys.argv.index('-ss') + 1]) if '-ss' in sys.argv else 0\n"
         "af = sys.argv[sys.argv.index('-af') + 1]\n"
-        "assert 'use_gpu=1' in af, af\n"
+        "assert 'use_gpu=1' in af and 'vad_model' not in af and 'queue=120' in af, af\n"
         f"lines = {body!r}.splitlines()\n"
         "import json\n"
         "for l in lines:\n"

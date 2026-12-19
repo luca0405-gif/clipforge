@@ -34,8 +34,8 @@ Daten (Projekte, Exporte, Modelle, Einstellungen) liegen in `%USERPROFILE%\ClipF
 
 ffmpeg ab Version 8 bringt whisper.cpp als Filter mit, der über **Vulkan** auf jeder aktuellen Grafikkarte läuft.
 ClipForge nutzt das automatisch, wenn keine NVIDIA-Karte (CUDA) da ist (Einstellung **Transkription → Automatisch**
-oder **Schnell (GPU, Vulkan)**). Beim ersten Mal werden `ggml-large-v3-turbo.bin` (~1,5 GB) und das Silero-VAD-Modell
-(~0,9 MB) von huggingface.co nach `data/models/ggml` geladen.
+oder **Schnell (GPU, Vulkan)**). Beim ersten Mal wird `ggml-large-v3-turbo.bin` (~1,5 GB) von huggingface.co nach
+`data/models/ggml` geladen. Das VAD des Filters bleibt aus: ffmpeg rechnet es auf der CPU und bremst die GPU stark aus.
 
 Gemessen auf einer RX 9070 XT (4 min Ton, large-v3-turbo): **24 s auf der GPU statt 151 s auf der CPU**. Der Text ist
 fast gleich, die Wort-Zeiten weichen im Mittel ~0,13 s von faster-whisper ab. Wer die genauesten Wort-Zeiten will,
