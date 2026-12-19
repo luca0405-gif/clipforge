@@ -1,0 +1,97 @@
+/* ==========================================================================
+   Apple Glass – klar, dünn, präzise. Feines Specular-Randlicht oben links,
+   starke Sättigung des Hintergrunds, ruhige Typografie, straffe Springs.
+   ========================================================================== */
+[data-theme="apple"] {
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+
+  --glass-blur: 26px;
+  --glass-saturate: 190%;
+  --glass-brightness: 1.06;
+  --glass-highlight-angle: 145deg;
+  --glass-noise-opacity: 0;
+  --glass-layer-2: transparent;
+  --glass-refraction: 1; /* SVG-Refraktion erlaubt */
+
+  --motion-type: spring;
+  --motion-stiffness: 420;
+  --motion-damping: 34;
+  --motion-mass: 0.85;
+  --motion-scale-in: 0.94;
+  --motion-lift: 6px;
+  --ambient-speed: 42s;
+
+  --title-weight: 600;
+  --title-tracking: var(--tracking-display);
+}
+
+[data-theme="apple"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #07080c;
+  --bg-elevated: #101218;
+  --fg: rgb(255 255 255 / 0.94);
+  --fg-muted: rgb(235 235 245 / 0.62);
+  --fg-subtle: rgb(235 235 245 / 0.36);
+  --fg-on-accent: #fff;
+  --accent: #0a84ff;
+  --accent-strong: #409cff;
+  --accent-soft: rgb(10 132 255 / 0.2);
+  --success: #30d158;
+  --warning: #ffd60a;
+  --danger: #ff453a;
+  --separator: rgb(255 255 255 / 0.08);
+
+  --glass-bg: rgb(255 255 255 / 0.065);
+  --glass-bg-strong: rgb(40 42 50 / 0.52);
+  --glass-bg-subtle: rgb(255 255 255 / 0.035);
+  --glass-bg-solid: #1a1c22;
+  --glass-hover: rgb(255 255 255 / 0.1);
+  --glass-press: rgb(255 255 255 / 0.14);
+  --glass-border: rgb(255 255 255 / 0.1);
+  --glass-highlight: rgb(255 255 255 / 0.55);
+  --glass-highlight-low: rgb(255 255 255 / 0.12);
+  --glass-inner-top: rgb(255 255 255 / 0.16);
+  --glass-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.07), transparent 42%);
+  --glass-shadow: 0 1px 1px rgb(0 0 0 / 0.25), 0 12px 40px -12px rgb(0 0 0 / 0.6);
+  --glass-shadow-overlay: 0 2px 4px rgb(0 0 0 / 0.3), 0 40px 90px -20px rgb(0 0 0 / 0.75);
+  --scrim: rgb(0 0 0 / 0.35);
+  --ambient-opacity: 0.55;
+  --field-bg: rgb(255 255 255 / 0.06);
+}
+
+[data-theme="apple"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #e9edf4;
+  --bg-elevated: #ffffff;
+  --fg: rgb(0 0 0 / 0.88);
+  --fg-muted: rgb(60 60 67 / 0.68);
+  --fg-subtle: rgb(60 60 67 / 0.4);
+  --fg-on-accent: #fff;
+  --accent: #007aff;
+  --accent-strong: #0062cc;
+  --accent-soft: rgb(0 122 255 / 0.14);
+  --success: #28a745;
+  --warning: #c99700;
+  --danger: #ff3b30;
+  --separator: rgb(0 0 0 / 0.08);
+
+  --glass-bg: rgb(255 255 255 / 0.46);
+  --glass-bg-strong: rgb(255 255 255 / 0.66);
+  --glass-bg-subtle: rgb(255 255 255 / 0.28);
+  --glass-bg-solid: #f7f8fb;
+  --glass-hover: rgb(255 255 255 / 0.62);
+  --glass-press: rgb(255 255 255 / 0.78);
+  --glass-border: rgb(255 255 255 / 0.6);
+  --glass-highlight: rgb(255 255 255 / 0.95);
+  --glass-highlight-low: rgb(255 255 255 / 0.4);
+  --glass-inner-top: rgb(255 255 255 / 0.9);
+  --glass-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.35), transparent 45%);
+  --glass-shadow: 0 1px 2px rgb(20 30 60 / 0.08), 0 14px 40px -14px rgb(20 30 60 / 0.28);
+  --glass-shadow-overlay: 0 2px 6px rgb(20 30 60 / 0.1), 0 40px 90px -24px rgb(20 30 60 / 0.4);
+  --scrim: rgb(240 243 250 / 0.3);
+  --ambient-opacity: 0.6;
+  --field-bg: rgb(255 255 255 / 0.5);
+}

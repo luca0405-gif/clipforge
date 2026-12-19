@@ -1,0 +1,30 @@
+/* ==========================================================================
+   Performance-Stufen
+   full: Blur + (Apple, Chromium) SVG-Refraktion + animierter Hintergrund
+   lite: Blur reduziert, keine Refraktion, statischer Hintergrund
+   off : keine backdrop-filter, deckende Flächen (schwache GPUs, Barrierefreiheit)
+   ========================================================================== */
+[data-fx="lite"] {
+  --glass-blur: 16px;
+  --glass-saturate: 150%;
+  --glass-refraction: 0;
+  --glass-noise-opacity: 0;
+}
+
+[data-fx="off"] {
+  --glass-blur: 0px;
+  --glass-refraction: 0;
+  --glass-noise-opacity: 0;
+  --glass-bg: var(--glass-bg-solid);
+  --glass-bg-strong: var(--glass-bg-solid);
+  --glass-bg-subtle: var(--glass-bg-solid);
+  --glass-layer-2: transparent;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-fx="full-forced"]) {
+    --glass-blur: 0px;
+    --glass-bg: var(--glass-bg-solid);
+    --glass-bg-strong: var(--glass-bg-solid);
+  }
+}
