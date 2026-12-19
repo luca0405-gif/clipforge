@@ -1,11 +1,13 @@
 """Gesichtsverfolgung für automatisches Reframing (9:16, 1:1) und Facecam-Erkennung.
 
-Primär MediaPipe Face Detector (google-ai-edge/mediapipe, Apache-2.0), Fallback OpenCV-Haar-Kaskade.
+Primär YuNet (ShiqiYu/YuNet, MIT) über OpenCV: findet auch kleine, entfernte Gesichter. Fallback MediaPipe Face
+Detector (google-ai-edge/mediapipe, Apache-2.0), danach OpenCV-Haar-Kaskade.
 """
 from __future__ import annotations
 
 import logging
 import subprocess
+import threading
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -20,6 +22,8 @@ log = logging.getLogger("clipforge.faces")
 MP_MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/"
                 "float16/latest/blaze_face_short_range.tflite")
 SAMPLE_W = 480
+YUNET_W = 854  # mehr Bildpunkte für kleine Gesichter (~15 ms pro Bild auf der CPU)
+YUNET_MODEL = Path(__file__).parent.parent / "assets" / "yunet" / "face_detection_yunet_2023mar.onnx"
 
 
 class _Detector:
@@ -27,6 +31,19 @@ class _Detector:
         self.kind = "none"
         self._mp = None
         self._cv = None
+        self._yunet = None
+        self._lock = threading.Lock()  # YuNet merkt sich die Bildgröße; Export und Vorschau laufen parallel
+        self.width = SAMPLE_W
+        try:
+            import cv2
+
+            # Über den Speicher laden: OpenCV öffnet unter Windows keine Pfade mit Umlauten
+            self._yunet = cv2.FaceDetectorYN.create("onnx", np.fromfile(YUNET_MODEL, dtype=np.uint8),
+                                                    np.zeros(0, dtype=np.uint8), (320, 320), 0.6, 0.3, 50)
+            self.kind, self.width = "yunet", YUNET_W
+            return
+        except Exception as e:  # noqa: BLE001
+            log.warning("YuNet nicht nutzbar (%s) – nutze MediaPipe.", e)
         try:
             import mediapipe as mp
             from mediapipe.tasks.python import BaseOptions, vision
@@ -49,6 +66,12 @@ class _Detector:
     def detect(self, rgb: np.ndarray) -> list[tuple[float, float, float, float, float]]:
         """→ [(x, y, w, h, score)] normiert auf 0..1."""
         h, w = rgb.shape[:2]
+        if self._yunet is not None:
+            with self._lock:
+                self._yunet.setInputSize((w, h))
+                _, found = self._yunet.detect(np.ascontiguousarray(rgb[:, :, ::-1]))
+            return [(float(f[0]) / w, float(f[1]) / h, float(f[2]) / w, float(f[3]) / h, float(f[14]))
+                    for f in (found if found is not None else [])]
         if self._mp is not None:
             img = self._mpmod.Image(image_format=self._mpmod.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
             res = self._mp.detect(img)
@@ -75,21 +98,21 @@ def detector() -> _Detector:
     return _detector
 
 
-def _frames(src: Path, start: float, end: float, fps: float, src_w: int, src_h: int):
-    h = int(round(SAMPLE_W * src_h / max(src_w, 1) / 2) * 2) or 270
+def _frames(src: Path, start: float, end: float, fps: float, src_w: int, src_h: int, width: int = SAMPLE_W):
+    h = int(round(width * src_h / max(src_w, 1) / 2) * 2) or 270
     proc = subprocess.Popen(
         [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", f"{start:.3f}", "-i", str(src),
-         "-t", f"{end - start:.3f}", "-vf", f"fps={fps},scale={SAMPLE_W}:{h}", "-f", "rawvideo",
+         "-t", f"{end - start:.3f}", "-vf", f"fps={fps},scale={width}:{h}", "-f", "rawvideo",
          "-pix_fmt", "rgb24", "-"],
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
-    size = SAMPLE_W * h * 3
+    size = width * h * 3
     i = 0
     assert proc.stdout
     while True:
         buf = proc.stdout.read(size)
         if len(buf) < size:
             break
-        yield start + i / fps, np.frombuffer(buf, dtype=np.uint8).reshape(h, SAMPLE_W, 3)
+        yield start + i / fps, np.frombuffer(buf, dtype=np.uint8).reshape(h, width, 3)
         i += 1
     proc.wait()
 
@@ -102,7 +125,7 @@ def track_faces(src: Path, start: float, end: float, src_w: int, src_h: int, *, 
     raw: list[tuple[float, tuple | None]] = []
     prev = None
     total = max(1, int((end - start) * fps))
-    for k, (t, frame) in enumerate(_frames(src, start, end, fps, src_w, src_h)):
+    for k, (t, frame) in enumerate(_frames(src, start, end, fps, src_w, src_h, det.width)):
         if check_cancel:
             check_cancel()
         faces = det.detect(frame)

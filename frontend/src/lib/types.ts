@@ -201,6 +201,7 @@ export type Analysis = {
   scenes: number[];
   highlights: Highlight[];
   chapters: Chapter[];
+  ai_note?: string;
 };
 
 export type BinaryStatus = { name: string; found: boolean; path: string; version: string; required: boolean; purpose: string; hint: string };

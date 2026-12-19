@@ -31,7 +31,7 @@ def client(tmp_path, monkeypatch):
 
     monkeypatch.setenv("CLIPFORGE_NO_BROWSER", "1")
     monkeypatch.setenv("CLIPFORGE_NO_BACKGROUND", "1")
-    reset_settings(Settings(data_dir=tmp_path / "data", ai_metadata="local"))
+    reset_settings(Settings(data_dir=tmp_path / "data", ai_metadata="local", audio_events=False))
     reset_engine()
     import clipforge.api.routes as routes
     import clipforge.jobs.manager as jm

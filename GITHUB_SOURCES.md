@@ -15,7 +15,9 @@ Lizenz und Wartung geprüft am **16.12.2026** (GitHub-API: Lizenz, letzter Push,
 | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) | MIT | 26.11.2026 | Sprachaktivität (Stille überspringen) | indirekt über faster-whisper | spart Zeit bei langen VODs |
 | [lay295/TwitchDownloader](https://github.com/lay295/TwitchDownloader) | MIT | 11.12.2026 | Twitch-VOD-Chat als JSON für Chat-Spike-Erkennung | CLI-Binary, optional (`sources/twitch_chat.py`) | aktivster Twitch-Chat-Downloader mit Windows-CLI |
 | [Breakthrough/PySceneDetect](https://github.com/Breakthrough/PySceneDetect) | BSD-3-Clause | 05.12.2026 | Szenenschnitte, an denen Clip-Grenzen einrasten | Python-Dependency (`analysis/scenes.py`) | robust, AdaptiveDetector funktioniert auch bei Gaming-Content |
-| [google-ai-edge/mediapipe](https://github.com/google-ai-edge/mediapipe) | Apache-2.0 | 16.12.2026 | Gesichtserkennung für Auto-Reframe (9:16) und Facecam-Vorschlag | Python-Dependency, optional (`analysis/faces.py`) | schnell auf CPU; Fallback auf OpenCV-Haar, wenn nicht installierbar |
+| [ShiqiYu/YuNet](https://github.com/ShiqiYu/YuNet) | MIT (Modell aus [opencv_zoo](https://github.com/opencv/opencv_zoo)) | 19.12.2026 | Gesichtserkennung für Auto-Reframe und Facecam | Modell gebündelt (`assets/yunet`), läuft über OpenCV (`analysis/faces.py`) | findet auch kleine, entfernte Gesichter: 105 statt 94 von 109 Testbildern gegenüber MediaPipe |
+| [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Apache-2.0; Modellgewichte [CED-mini](https://huggingface.co/mispeech/ced-mini) Apache-2.0 | 19.12.2026 | Lachen, Schreie und Jubel im Ton erkennen | Python-Dependency (`analysis/audio_events.py`), Modell wird einmalig geladen | schnell auf der CPU (762 s Ton in ~10 s), kein PyTorch nötig |
+| [google-ai-edge/mediapipe](https://github.com/google-ai-edge/mediapipe) | Apache-2.0 | 16.12.2026 | Fallback-Gesichtserkennung, falls YuNet nicht läuft | Python-Dependency, optional (`analysis/faces.py`) | schnell auf CPU; Fallback auf OpenCV-Haar, wenn nicht installierbar |
 | [opencv/opencv-python](https://github.com/opencv/opencv-python) | Apache-2.0 / MIT | aktiv | Fallback-Gesichtserkennung, Glas-Masken für Untertitel | Python-Dependency | kommt ohnehin mit PySceneDetect |
 | [streamlink/streamlink](https://github.com/streamlink/streamlink) | BSD-2-Clause | 15.12.2026 | Twitch-Live-Stream-URL für den Ringpuffer | Python-Dependency (`live/recorder.py`) | zuverlässigste Twitch-Live-Anbindung |
 | [fastapi/fastapi](https://github.com/fastapi/fastapi) | MIT | 15.12.2026 | REST-API und WebSocket | Python-Dependency | typisiert, async, Range-Requests über Starlette |
@@ -38,12 +40,17 @@ Lizenz und Wartung geprüft am **16.12.2026** (GitHub-API: Lizenz, letzter Push,
 | [nikdelvin/liquid-glass](https://github.com/nikdelvin/liquid-glass) | MIT | Randlicht per Verlaufs-Kontur mit `mask-composite` (`.glass::before`) |
 | [WyattBlue/auto-editor](https://github.com/WyattBlue/auto-editor) | Unlicense | Lautheits-Analyse über einen PCM-Stream statt Datei-Decoding (`analysis/audio.py`) |
 | [Anil-matcha/AI-Youtube-Shorts-Generator](https://github.com/Anil-matcha/AI-Youtube-Shorts-Generator) | MIT | Pipeline-Aufbau Transkript → Highlight → Vertical-Crop mit Gesichtsverfolgung |
+| [artbyjazi/autoclip](https://github.com/artbyjazi/autoclip) | MIT | KI wählt Stellen über Satznummern statt Zeitangaben (`analysis/ai_select.py`) |
 | [kleZ799/clipmint](https://github.com/kleZ799/clipmint) | MIT | Stream-Highlights aus Chat- und Audio-Spitzen |
 
 ## Geprüft und bewusst nicht verwendet
 
 | Projekt | Grund |
 |---|---|
+| deezer/spleeter (über sherpa-onnx) | gemessen: Stimmtrennung vor Whisper half nicht (Fehlerquote bei lauter Musik 48 % statt 21 %) |
+| RicherMans/CED (Quellcode) | GPL-3.0; nur die Apache-2.0-Gewichte werden genutzt |
+| mutonby/openshorts | komplette eigene App, doppelt vorhandene Funktionen |
+| wkaisertexas/tiktok-uploader | braucht Login-Cookies, Risiko für das Konto |
 | bbc/peaks.js | LGPL-3.0; wavesurfer.js deckt das ab |
 | remotion-dev/remotion | eigene Lizenz, für Firmen kostenpflichtig; ffmpeg-Filtergraphen reichen |
 | m-bain/whisperX | schwere Abhängigkeiten (pyannote, HF-Token); faster-whisper liefert Wort-Zeitstempel |

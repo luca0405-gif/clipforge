@@ -64,6 +64,8 @@ Die App prüft alles unter **Einstellungen → Systemprüfung** und zeigt den pa
    - Lautstärke-Spitzen gegenüber dem Grundpegel
    - YouTube-„Meistgesehen“-Heatmap und Kapitel
    - Twitch-Chat-Spikes (Nachrichtenrate, Emotes wie KEKW/Pog, um die Reaktionszeit verschoben)
+   - Lachen, Schreie und Jubel direkt im Ton (lokal, lädt einmalig 46 MB, abschaltbar)
+   - Optional: Auswahl nach Inhalt mit Claude (Einstellungen → „Highlights nach Inhalt auswählen“, standardmäßig aus, braucht einen API-Schlüssel und kostet pro Analyse)
    - Szenenschnitte, an denen Clip-Grenzen einrasten
 3. **Editor**: Vorschläge prüfen (standardmäßig **nach Viralität sortiert**, umschaltbar auf Zeit), in der Waveform-Timeline Bereiche ziehen oder verschieben, Transkript durchsuchen (Klick springt, Shift+Klick wählt den Satz).
 4. **Upload-Tab**: Viralitäts-Aufschlüsselung des Clips sowie **Titel, Beschreibung und Hashtags** – bearbeitbar, einzeln oder komplett kopierbar, per Klick neu schreiben.
@@ -80,7 +82,7 @@ Jeder Clip – automatisch gefunden oder manuell angelegt – bekommt einen Scor
 | Chat-Hype / Zuschauer | 22 % | YouTube „Meistgesehen“, Twitch-Chat-Spikes im Clip |
 | Hook | 21 % | Ausschlag in den ersten 3 s; Bonus für gesprochene Frage/Ausruf am Anfang |
 | Intensität | 16 % | oberstes Drittel des Highlight-Signals über die ganze Länge |
-| Emotion / Lacher | 8 % | Lachen (haha, lol, xD, KEKW, „[Lachen]“ …), Hype-Wörter und Ausrufe im Transkript |
+| Emotion / Lacher | 8 % | Lachen (haha, lol, xD, KEKW, „[Lachen]“ …), Hype-Wörter und Ausrufe im Transkript, dazu Lachen, Schreie und Jubel im Ton |
 | Höhepunkt | 9 % | stärkster Moment im Clip relativ zum ganzen Video |
 | Payoff | 9 % | Höhepunkt zwischen 35 % und 90 % (Aufbau davor, kurze Auflösung danach) |
 | Länge | 9 % | 15–40 s ideal, länger sinkt die Durchsehrate |

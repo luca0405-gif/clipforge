@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .audio_events import count_events
 from .signals import HYPE_WORDS, loudness_signal
 
 WEIGHTS = {"audience": 0.22, "hook": 0.21, "intensity": 0.16, "emotion": 0.08, "peak": 0.09, "payoff": 0.09,
@@ -92,7 +93,8 @@ def _words_in(segments: list[dict], a: float, b: float) -> list[dict]:
 
 
 def score_clip(start: float, end: float, curve: np.ndarray, audience: np.ndarray | None,
-               segments: list[dict] | None, weights: dict[str, float] | None = None) -> dict:
+               segments: list[dict] | None, weights: dict[str, float] | None = None,
+               events: dict[str, list[float]] | None = None) -> dict:
     """Bewertet einen Bereich. curve = kombinierter Highlight-Score pro Sekunde (0..1)."""
     d = max(0.1, end - start)
     n = curve.size
@@ -124,6 +126,14 @@ def score_clip(start: float, end: float, curve: np.ndarray, audience: np.ndarray
         if a.size:
             parts["audience"] = float(np.clip(0.6 * a.max() + 0.4 * np.sort(a)[-max(1, a.size // 3):].mean(), 0, 1))
             details["audience"] = f"Chat/„Meistgesehen“ erreicht {a.max():.0%} des Projekt-Höchstwerts"
+    # Reaktionen aus dem Ton: Lachen zählt doppelt, Schreie und Jubel einfach
+    ev = {k: count_events(v, start, end) for k, v in (events or {}).items()}
+    ev_hits = 2 * ev.get("laugh", 0) + ev.get("scream", 0) + ev.get("cheer", 0)
+    ev_text = [f"{ev[k]}× {t} im Ton" for k, t in (("laugh", "Lachen"), ("scream", "Schreien"), ("cheer", "Jubel"))
+               if ev.get(k)]
+    if ev_hits:
+        parts["emotion"] = float(np.clip(ev_hits / (4 * d / 30), 0, 1))
+        details["emotion"] = ", ".join(ev_text)
     if segments:
         words = _words_in(segments, start, end)
         if words:
@@ -135,10 +145,11 @@ def score_clip(start: float, end: float, curve: np.ndarray, audience: np.ndarray
             hype = len(HYPE_WORDS.findall(text))
             shouts = text.count("!")
             # Lacher zählen doppelt; ~4 Ereignisse pro 30 s = volle Punktzahl
-            hits = 2 * laughs + hype + 0.5 * shouts
+            # Dieselbe Reaktion steht oft in Text UND Ton → nicht doppelt zählen
+            hits = 2 * max(laughs, ev.get("laugh", 0)) + hype + max(0.5 * shouts, ev.get("scream", 0)) + ev.get("cheer", 0)
             parts["emotion"] = float(np.clip(hits / (4 * d / 30), 0, 1))
             found = [f"{laughs}× Lachen" if laughs else "", f"{hype}× Hype-Wort" if hype else "",
-                     f"{shouts}× Ausruf" if shouts else ""]
+                     f"{shouts}× Ausruf" if shouts else "", *ev_text]
             details["emotion"] = ", ".join(x for x in found if x) or "Keine Lacher, Ausrufe oder Hype-Wörter"
             first = " ".join(w["word"] for w in words if w["start"] <= start + HOOK_SECONDS)
             if first and (HYPE_WORDS.search(first) or _QUESTION.search(first)):
@@ -191,6 +202,10 @@ class ProjectSignals:
         self.curve = np.zeros(0, dtype=np.float32)
         self.audience: np.ndarray | None = None
         self.segments: list[dict] | None = None
+        self.events: dict[str, list[float]] | None = None
+        evf = pdir / "audio_events.json"
+        if evf.exists():
+            self.events = json.loads(evf.read_text(encoding="utf-8"))
         an, au, tr = pdir / "analysis.json", pdir / "audio.json", pdir / "transcript.json"
         if an.exists():
             data = json.loads(an.read_text(encoding="utf-8"))
@@ -207,7 +222,7 @@ class ProjectSignals:
             self.segments = json.loads(tr.read_text(encoding="utf-8")).get("segments")
 
     def score(self, start: float, end: float) -> dict:
-        return score_clip(start, end, self.curve, self.audience, self.segments)
+        return score_clip(start, end, self.curve, self.audience, self.segments, events=self.events)
 
 
 def explain(info: dict | None, score: float | None = None) -> dict:

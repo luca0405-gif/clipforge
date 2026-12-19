@@ -14,6 +14,7 @@ const SELECTS: Record<string, { label: string; options: [string, string][] }> = 
   whisper_model: { label: "Whisper-Modell", options: [["auto", "Automatisch (GPU: large-v3, CPU: large-v3-turbo)"], ["large-v3", "large-v3 (beste Qualität)"], ["large-v3-turbo", "large-v3-turbo"], ["medium", "medium"], ["small", "small (schnell)"], ["base", "base"]] },
   whisper_device: { label: "Transkription", options: [["auto", "Automatisch (schnellste)"], ["vulkan", "Schnell (GPU, Vulkan)"], ["cuda", "GPU (NVIDIA CUDA)"], ["cpu", "Genau (CPU)"]] },
   ai_metadata: { label: "Upload-Texte (Titel, Beschreibung, Hashtags)", options: [["auto", "Claude, falls Zugang vorhanden – sonst lokal"], ["claude", "Immer Claude"], ["local", "Nur lokal (ohne KI)"]] },
+  ai_highlights: { label: "Highlights nach Inhalt auswählen", options: [["off", "Aus (nur Messwerte, kostenlos)"], ["claude", "Mit Claude (braucht API-Schlüssel, kostet pro Analyse)"]] },
   cookies_from_browser: { label: "Cookies aus Browser (für Login/Alter/Mitglieder)", options: [["", "Keine"], ["firefox", "Firefox"], ["chrome", "Chrome"], ["edge", "Edge"], ["brave", "Brave"]] },
 };
 const TEXTS: Record<string, string> = {
@@ -21,7 +22,7 @@ const TEXTS: Record<string, string> = {
   cookies_file: "cookies.txt (Pfad)",
   ffmpeg_path: "ffmpeg-Pfad (leer = PATH)",
   twitch_downloader_path: "TwitchDownloaderCLI-Pfad",
-  anthropic_api_key: "Anthropic-API-Schlüssel (optional, für Claude-Texte)",
+  anthropic_api_key: "Anthropic-API-Schlüssel (optional, für Texte und Auswahl)",
 };
 
 export function SettingsPage() {
@@ -82,6 +83,10 @@ export function SettingsPage() {
           <label className="row" style={{ fontSize: "var(--text-sm)" }}>
             <Switch checked={draft.prefer_gpu !== false} onChange={(prefer_gpu) => setDraft({ ...draft, prefer_gpu })} label="GPU bevorzugen" />
             Grafikkarte bevorzugen (NVENC / Quick Sync / AMF), auch bei „Maximal“
+          </label>
+          <label className="row" style={{ fontSize: "var(--text-sm)" }}>
+            <Switch checked={draft.audio_events !== false} onChange={(audio_events) => setDraft({ ...draft, audio_events })} label="Reaktionen im Ton erkennen" />
+            Lachen, Schreie und Jubel im Ton erkennen (lokal, lädt einmalig 46 MB)
           </label>
           <Field label={`Auto-Watch: Twitch-Kanäle alle ${draft.watch_interval ?? 120} s prüfen`}>
             <Slider value={Number(draft.watch_interval ?? 120)} min={30} max={600} step={30} onChange={(watch_interval) => setDraft({ ...draft, watch_interval })} label="Prüfintervall" />

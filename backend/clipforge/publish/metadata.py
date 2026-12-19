@@ -74,6 +74,15 @@ def local_post(project: dict, clip: dict, segments: list[dict] | None) -> dict:
             "source": "lokal"}
 
 
+def has_claude_access() -> bool:
+    try:
+        import anthropic  # noqa: F401
+    except ImportError:
+        return False
+    return bool(get_settings().anthropic_api_key or os.environ.get("ANTHROPIC_API_KEY")
+                or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+
+
 def claude_available() -> bool:
     s = get_settings()
     if s.ai_metadata == "local":
@@ -82,8 +91,7 @@ def claude_available() -> bool:
         import anthropic  # noqa: F401
     except ImportError:
         return False
-    return bool(s.anthropic_api_key or os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")
-                or s.ai_metadata == "claude")
+    return s.ai_metadata == "claude" or has_claude_access()
 
 
 def claude_post(project: dict, clip: dict, segments: list[dict] | None, virality: dict | None) -> dict:

@@ -154,7 +154,7 @@ export function EditorPage() {
         </div>
         <div className="inspector-body">
           {tab === "clips" && (
-            <ClipList project={p} clips={clips.data ?? []} analyzing={analyzing} onAnalyze={() => analyze.mutate()} onExplain={() => setTab("upload")}
+            <ClipList note={analysis.data?.ai_note} project={p} clips={clips.data ?? []} analyzing={analyzing} onAnalyze={() => analyze.mutate()} onExplain={() => setTab("upload")}
               onCreate={() => createClip.mutate()}
               onRename={(cid, title) => api.updateClip(cid, { title }).then(invalidateClips).catch((e) => toast.error(e))}
               onDelete={(cid) => api.deleteClip(cid).then(() => { if (useEditor.getState().selectedId === cid) useEditor.setState({ selectedId: null }); invalidateClips(); }).catch((e) => toast.error(e))} />

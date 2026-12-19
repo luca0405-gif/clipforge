@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     # Upload-Texte: auto = Claude, wenn ANTHROPIC_API_KEY/ant-Login vorhanden, sonst lokal
     ai_metadata: Literal["auto", "claude", "local"] = "auto"
     anthropic_api_key: str = ""
+    # Highlights nach Inhalt mit Claude auswählen (kostet pro Analyse) – deshalb standardmäßig aus
+    ai_highlights: Literal["off", "claude"] = "off"
+    audio_events: bool = True  # Lachen, Schreie und Jubel im Ton erkennen (lokal, kostenlos)
     # auto: Grafikkarte (NVENC/QSV/AMF) nutzen, wenn vorhanden – auch im Preset „Maximal“
     prefer_gpu: bool = True
     max_parallel_renders: int = 1
@@ -80,7 +83,7 @@ class Settings(BaseSettings):
     # Vom Nutzer in der UI änderbare Felder
     EDITABLE: ClassVar[tuple[str, ...]] = (
         "proxy_height", "export_max_height", "cookies_file", "cookies_from_browser", "whisper_model",
-        "whisper_language", "whisper_device", "encoder", "prefer_gpu", "ai_metadata", "anthropic_api_key", "watch_interval", "stats_interval_hours", "quality", "cleanup_auto", "keep_sources_days", "temp_max_age_hours", "storage_limit_gb", "ffmpeg_path", "ffprobe_path", "twitch_downloader_path",
+        "whisper_language", "whisper_device", "encoder", "prefer_gpu", "ai_metadata", "anthropic_api_key", "ai_highlights", "audio_events", "watch_interval", "stats_interval_hours", "quality", "cleanup_auto", "keep_sources_days", "temp_max_age_hours", "storage_limit_gb", "ffmpeg_path", "ffprobe_path", "twitch_downloader_path",
     )
 
     def editable_dict(self) -> dict:

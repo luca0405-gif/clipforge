@@ -7,9 +7,9 @@ import numpy as np
 
 from .signals import smooth
 
-DEFAULT_WEIGHTS = {"heatmap": 1.0, "chat": 1.2, "loudness": 0.8, "transcript": 0.7}
+DEFAULT_WEIGHTS = {"heatmap": 1.0, "chat": 1.2, "loudness": 0.8, "transcript": 0.7, "reaction": 0.8}
 LABELS = {"heatmap": "Meistgesehen", "chat": "Chat-Spike", "loudness": "Lautstärke-Peak",
-          "transcript": "Erregte Sprache"}
+          "transcript": "Erregte Sprache", "reaction": "Lachen/Schreie/Jubel"}
 
 
 @dataclass

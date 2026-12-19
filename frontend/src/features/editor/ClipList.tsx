@@ -8,9 +8,9 @@ import { fmtTime } from "../../lib/format";
 import type { Clip, Project } from "../../lib/types";
 import { useEditor } from "./store";
 
-export function ClipList({ project, clips, onCreate, onRename, onDelete, onAnalyze, onExplain, analyzing }: {
+export function ClipList({ project, clips, onCreate, onRename, onDelete, onAnalyze, onExplain, analyzing, note }: {
   project: Project; clips: Clip[]; onCreate: () => void; onRename: (id: string, title: string) => void; onDelete: (id: string) => void;
-  onAnalyze: () => void; onExplain?: () => void; analyzing: boolean;
+  onAnalyze: () => void; onExplain?: () => void; analyzing: boolean; note?: string;
 }) {
   const { selectedId, set, seek, inPoint, outPoint } = useEditor();
   const m = useMotion();
@@ -26,6 +26,7 @@ export function ClipList({ project, clips, onCreate, onRename, onDelete, onAnaly
         <span className="spacer" />
         <Button size="sm" onClick={onAnalyze} disabled={analyzing || !project.has_proxy}><Wand2 />{project.has_analysis ? "Neu analysieren" : "Highlights finden"}</Button>
       </div>
+      {note && <div className="muted" role="status" style={{ fontSize: "var(--text-xs)" }}>{note}</div>}
       {clips.length > 1 && (
         <Segmented block label="Sortierung" value={sort} onChange={setSort}
           options={[{ value: "viral", label: "Nach Viralität" }, { value: "time", label: "Nach Zeit" }]} />
@@ -52,6 +53,7 @@ export function ClipList({ project, clips, onCreate, onRename, onDelete, onAnaly
               {c.origin === "auto" && <span className="badge accent"><Sparkles />Auto</span>}
             </div>
             <div className="score-bar" style={{ width: `${Math.max(2, c.virality)}%` }} />
+            {c.reasons.filter((r) => r.startsWith("KI: ")).map((r) => <div key={r} className="muted" style={{ fontSize: "var(--text-xs)" }}>{r}</div>)}
             {factorsOf(c.virality_info).length > 0 ? (
               <button className="why-btn" title="Begründung anzeigen" onClick={(e) => { e.stopPropagation(); set({ selectedId: c.id, inPoint: c.start, outPoint: c.end }); onExplain?.(); }}>
                 <ViralityWhy info={c.virality_info} />

@@ -68,6 +68,15 @@ def chat_signal(msgs: list[dict], n: int, delay: float = 6.0) -> np.ndarray:
     return _norm(np.maximum(0, rate - base))
 
 
+def reaction_signal(events: dict[str, list[float]], n: int) -> np.ndarray:
+    """Lachen, Schreie und Jubel aus dem Ton. Wahrscheinlichkeiten ab 0,6 zählen voll."""
+    a = np.zeros(n, dtype=np.float32)
+    for values in events.values():
+        v = np.asarray(values[:n], dtype=np.float32)
+        a[: v.size] = np.maximum(a[: v.size], v)
+    return np.clip(a / 0.6, 0, 1)
+
+
 def heatmap_signal(heatmap: list[dict], n: int) -> np.ndarray:
     a = np.zeros(n, dtype=np.float32)
     for h in heatmap:

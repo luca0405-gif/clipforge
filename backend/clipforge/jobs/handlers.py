@@ -10,8 +10,10 @@ from typing import Any
 import numpy as np
 from sqlmodel import col, select
 
+from ..analysis import ai_select
 from ..analysis import signals as sig
 from ..analysis.audio import analyze_audio
+from ..analysis.audio_events import detect_events
 from ..analysis.scenes import detect_scenes
 from ..analysis.scorer import find_highlights
 from ..analysis.transcript import pick_model, transcribe
@@ -201,6 +203,23 @@ def analyze(ctx: JobContext) -> dict:
             if chat_file.exists():
                 signals["chat"] = sig.chat_signal(load_messages(chat_file), n)
 
+        events: dict[str, list[float]] | None = None
+        efile = pdir / "audio_events.json"
+        if get_settings().audio_events and opts.get("audio_events", True):
+            if efile.exists() and not opts.get("force"):
+                events = json.loads(efile.read_text(encoding="utf-8"))
+            else:
+                ctx.progress(0.61, "Lachen, Schreie und Jubel werden erkannt")
+                try:
+                    events = detect_events(src, dur, on_progress=ctx.sub(0.61, 0.65), check_cancel=ctx.check_cancel)
+                    efile.write_text(json.dumps(events), encoding="utf-8")
+                except Exception as e:  # Zusatzsignal: ohne Netz/Modell läuft die Analyse normal weiter
+                    if type(e).__name__ == "Cancelled" or (isinstance(e, ClipError) and e.code == ErrorCode.CANCELLED):
+                        raise
+                    log.warning("Geräuscherkennung übersprungen: %s", e)
+            if events:
+                signals["reaction"] = sig.reaction_signal(events, n)
+
         scenes: list[float] = []
         if opts.get("scenes", True):
             sfile = pdir / "scenes.json"  # Checkpoint: Szenenerkennung ist bei langen VODs teuer
@@ -218,10 +237,22 @@ def analyze(ctx: JobContext) -> dict:
             max_len=float(opts.get("max_len", 75)), count=int(opts.get("count", 10)), weights=opts.get("weights"),
             sentence_starts=[s["start"] for s in segments], sentence_ends=[s["end"] for s in segments],
             scene_cuts=scenes, segments=segments)
+        ai_note = ""
+        if segments and ai_select.enabled():
+            ctx.progress(0.94, "Claude wählt Stellen nach Inhalt")
+            count = int(opts.get("count", 10))
+            try:
+                picks = ai_select.select(segments, score, dur, events, title=project.title or "", count=count,
+                                         min_len=float(opts.get("min_len", 12)), max_len=float(opts.get("max_len", 75)))
+                highlights = ai_select.merge(picks, highlights, count)
+            except Exception as e:  # noqa: BLE001 – Netz, Auth, Limit: gemessene Highlights behalten
+                log.warning("KI-Auswahl fehlgeschlagen: %s", e)
+                ai_note = f"KI-Auswahl nicht verfügbar ({type(e).__name__}), nur Messwerte verwendet. API-Schlüssel und Internet prüfen."
         analysis = {
             "score": [round(float(x), 3) for x in score],
             "signals": {k: [round(float(x), 3) for x in v] for k, v in signals.items()},
             "scenes": scenes,
+            "ai_note": ai_note,
             "highlights": [h.__dict__ for h in highlights],
             "chapters": project.meta.get("chapters") or [],
             "created_at": datetime.now(UTC).isoformat(),
