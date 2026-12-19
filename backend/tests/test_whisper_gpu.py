@@ -178,3 +178,41 @@ def test_export_refines_gpu_transcript_on_cpu(tmp_path, monkeypatch):
     # CPU-Transkript wird unverändert genutzt
     (pdir / "transcript.json").write_text(json.dumps({"device": "cpu", "segments": gpu}))
     assert pipeline._clip_transcript(proj, clip, None, 0.1, 0.2) == gpu
+
+
+def test_export_detects_language_for_old_gpu_transcripts(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from clipforge.core.config import Settings, reset_settings
+    from clipforge.render import pipeline
+
+    reset_settings(Settings(data_dir=tmp_path / "data"))
+    pdir = tmp_path / "p"
+    pdir.mkdir()
+    monkeypatch.setattr(pipeline, "project_dir", lambda pid: pdir)
+    (pdir / "transcript.json").write_text(json.dumps({"device": "vulkan", "language": "", "segments": []}))
+    monkeypatch.setattr(pipeline, "detect_language", lambda src, dur: "de")
+    seen = {}
+    monkeypatch.setattr(pipeline, "_range_transcript",
+                        lambda *a, **k: seen.update(k) or [])
+    proj = SimpleNamespace(id="x", url=str(tmp_path / "v.mp4"), duration=762.0)
+    pipeline._clip_transcript(proj, SimpleNamespace(id="c", start=134.0, end=160.0), None, 0.1, 0.2)
+    assert seen["language"] == "de"
+    assert json.loads((pdir / "transcript.json").read_text())["language"] == "de"
+
+
+def test_detect_language_runs_on_real_audio(sample_video, tmp_path, monkeypatch):
+    """Ohne Modell-Download: _load wird ersetzt, geprüft wird das Ausschneiden der Stellen."""
+    from clipforge.core.config import Settings, reset_settings
+
+    reset_settings(Settings(data_dir=tmp_path / "data"))
+    got = {}
+
+    class M:
+        def detect_language(self, audio, vad_filter, language_detection_segments):
+            got["n"], got["seg"] = audio.size, language_detection_segments
+            return "de", 0.99, []
+
+    monkeypatch.setattr(transcript, "_load", lambda *a: M())
+    assert transcript.detect_language(sample_video, 60.0, samples=3) == "de"
+    assert got["seg"] == 3 and got["n"] == 3 * 30 * 16000

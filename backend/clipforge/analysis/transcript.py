@@ -193,6 +193,44 @@ def _transcribe_vulkan(src: Path, duration: float, model_name: str, *,
         src, duration, model=model_name, language=lang or "", offset=offset, on_progress=on_progress,
         check_cancel=check_cancel, on_segments=keep)
     out = done + segs
+    lang = lang or detected or detect_language(src, duration)
     if partial:
         partial.unlink(missing_ok=True)
-    return {"language": lang or detected or "", "model": model_name, "device": "vulkan", "segments": out}
+    return {"language": lang or "", "model": model_name, "device": "vulkan", "segments": out}
+
+
+def detect_language(src: Path, duration: float, samples: int = 5) -> str:
+    """Sprache über mehrere 30-s-Stellen des ganzen Videos bestimmen (faster-whisper, CPU).
+
+    Nötig, weil der ffmpeg-whisper-Filter keine Sprache ausgibt – und ein kurzer Clip allein oft falsch erkannt
+    wird (Rufe/Musik → „Englisch“), obwohl das Video deutsch ist.
+    """
+    import subprocess
+
+    import numpy as np
+
+    from ..system.binaries import NO_WINDOW, ffmpeg_path
+
+    chunks = []
+    span = 30.0
+    for i in range(samples):
+        at = max(0.0, (duration - span) * (i + 1) / (samples + 1)) if duration > span else 0.0
+        r = subprocess.run([ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-ss", f"{at:.2f}", "-t", f"{span}",
+                            "-i", str(src), "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                           capture_output=True, creationflags=NO_WINDOW)
+        if r.returncode == 0 and r.stdout:
+            chunks.append(np.frombuffer(r.stdout, dtype=np.float32))
+        if duration <= span:
+            break
+    if not chunks:
+        return ""
+    model_name, _, _ = pick_model("cpu")
+    model = _load(model_name, "cpu", "int8")
+    try:
+        lang, prob, _ = model.detect_language(  # type: ignore[attr-defined]
+            np.concatenate(chunks), vad_filter=True, language_detection_segments=len(chunks))
+    except Exception as e:  # noqa: BLE001 – ohne Sprache rät Whisper später selbst
+        log.warning("Spracherkennung fehlgeschlagen: %s", e)
+        return ""
+    log.info("Sprache erkannt: %s (%.0f %%)", lang, prob * 100)
+    return lang or ""

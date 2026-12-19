@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..analysis.faces import track_faces
-from ..analysis.transcript import transcribe
+from ..analysis.transcript import detect_language, transcribe
 from ..core.config import get_settings
 from ..core.errors import ClipError, ErrorCode
 from ..core.paths import export_dir, fonts_dir, project_dir
@@ -99,9 +99,17 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
         if data.get("device") != "vulkan":
             return data["segments"]
         try:
-            # Untertitel müssen exakt sein: für den kurzen Clip das volle large-v3 statt turbo
+            lang = data.get("language") or ""
+            if not lang:
+                # Ältere GPU-Transkripte ohne Sprache: einmal übers ganze Video bestimmen und merken
+                src = pdir / "proxy.mp4" if (pdir / "proxy.mp4").exists() else Path(project.url)
+                lang = detect_language(src, float(project.duration or 0) or 60.0)
+                if lang:
+                    data["language"] = lang
+                    tfile.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            # Untertitel müssen exakt sein: für den kurzen Clip die genaueste Whisper-Stufe
             return _range_transcript(project, clip, ctx, start_p, end_p, device="cpu",
-                                     language=data.get("language") or None, model=PRECISE_MODEL)
+                                     language=lang or None, model=PRECISE_MODEL)
         except ClipError as e:
             log.warning("Genaue Clip-Transkription fehlgeschlagen, nutze GPU-Transkript: %s %s", e.message, e.detail)
             return data["segments"]
