@@ -103,16 +103,16 @@ def test_checks_more_than_needed_and_no_duplicates(client, twitch, submitted):
     assert len(submitted) == 2 and twitch["calls"] == calls  # erst die laufende Prüfung abwarten
 
 
-def analyzed(pid, loud, text, laughs=0):
+def analyzed(pid, loud, text, laughs=0, quiet=0):
     """Ergebnis einer Analyse nachstellen."""
     d = project_dir(pid)
     n = len(loud)
-    words = [{"start": i * n / 60, "end": i * n / 60 + 0.3, "word": w} for i, w in enumerate((text.split() * 60)[:60])] if text else []
+    words = [{"start": quiet + i * (n - quiet) / 60, "end": quiet + i * (n - quiet) / 60 + 0.3, "word": w} for i, w in enumerate((text.split() * 60)[:60])] if text else []
     (d / "audio.json").write_text(json.dumps({"loudness": loud}))
     (d / "transcript.json").write_text(json.dumps({"segments": [{"start": 0, "end": n, "text": text, "words": words}] if text else []}))
     ev = [0.0] * n
     for i in range(laughs):
-        ev[2 + 4 * i] = 0.9
+        ev[2 + 4 * i: 5 + 4 * i] = [0.9] * 3
     (d / "audio_events.json").write_text(json.dumps({"laugh": ev}))
     with session_scope() as s:
         p = s.get(Project, pid)
@@ -129,7 +129,7 @@ def test_best_clip_is_proposed_and_dull_ones_dropped(client, twitch, submitted):
     still, funny = (j[1] for j in submitted)
     analyzed(still, [-25.0] * 8 + [-80.0] * 14 + [-25.0] * 8, "")
     assert clip_choice.settle(w["id"]) == []  # der andere wird noch geprüft
-    analyzed(funny, [-80.0] * 6 + [-28.0] * 20 + [-15.0] * 4, "", laughs=5)
+    analyzed(funny, [-80.0] * 6 + [-28.0] * 20 + [-15.0] * 4, "was war das denn", laughs=5, quiet=6)
     assert clip_choice.settle(w["id"]) == [funny]
     held = client.get("/api/waiting").json()
     assert [(x["project_id"], x["settings"]["layout"], x["settings"]["captions"]) for x in held] == [(funny, "blur", "beast")]
@@ -159,18 +159,27 @@ def test_failed_import_does_not_block(client, twitch, submitted):
     assert clip_choice.settle(w["id"]) == [submitted[1][1]]
 
 
-def test_quality_rejects_silence_and_trims_edges(tmp_path):
-    def rate(loud, echoes=5, words=()):
+def test_quality(tmp_path):
+    def rate(loud, words=60, laugh=0.0, usual=-20.0, start=0):
+        n = len(loud)
+        at = [start + i * (n - start) / max(1, words) for i in range(words)]
         (tmp_path / "audio.json").write_text(json.dumps({"loudness": loud}))
-        (tmp_path / "transcript.json").write_text(json.dumps({"segments": [{"start": a, "end": b, "text": "so", "words": [
-            {"start": a, "end": b, "word": "so"}]} for a, b in words]}))
-        return clip_quality.rate(tmp_path, len(loud), echoes)
+        (tmp_path / "audio_events.json").write_text(json.dumps({"laugh": [laugh] * n}))
+        (tmp_path / "transcript.json").write_text(json.dumps({"segments": [
+            {"start": a, "end": a + 0.3, "text": "so", "words": [{"start": a, "end": a + 0.3, "word": "so"}]} for a in at]}))
+        return clip_quality.rate(tmp_path, n, 5, usual)
 
-    assert not rate([-25.0] * 20 + [-80.0] * 9 + [-25.0] * 20)["keep"]
-    assert not rate([-25.0] * 30, echoes=0)["keep"]
-    r = rate([-80.0] * 10 + [-25.0] * 15 + [-14.0] * 5)
-    assert r["keep"] and r["start"] == 9.5 and r["end"] == 30
-    assert rate([-80.0] * 10 + [-25.0] * 20, words=[(1, 2)])["start"] == 0  # leise Sprache ist keine Stille
+    assert not rate([-22.0] * 30)["keep"]  # normales Gespräch
+    assert rate([-22.0] * 30, laugh=0.3)["keep"]
+    assert not rate([-22.0] * 30, laugh=0.3, words=2)["keep"]  # Lachen ohne Gespräch
+    assert rate([-17.0] * 25 + [-13.0], words=50)["keep"]  # durchgehend laut, wie beim Sieg über den Enderdrachen
+    assert not rate([-17.0] * 25 + [-13.0], words=50, usual=-13.0)["keep"]  # für diesen Kanal normal
+    assert "plötzlicher Ausbruch" in rate([-24.0] * 34 + [-14.0], words=44)["reasons"]
+    gap = rate([-22.0] * 20 + [-80.0] * 9 + [-22.0] * 20, words=0, laugh=0.5)
+    assert not gap["keep"] and "9 s Stille" in gap["reasons"]
+    r = rate([-80.0] * 10 + [-22.0] * 20, laugh=0.4, start=10)
+    assert (r["keep"], r["start"], r["end"]) == (True, 9.5, 30)
+    assert rate([-80.0] * 10 + [-22.0] * 20)["start"] == 0  # leise Sprache ist keine Stille
 
 
 def test_scheduled_polls_are_throttled_and_errors_shown(client, twitch, submitted, monkeypatch):

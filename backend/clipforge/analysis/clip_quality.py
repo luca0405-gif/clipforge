@@ -1,8 +1,12 @@
 """Lohnt sich ein fertiger Twitch-Clip? Messwerte, die über verschiedene Clips hinweg vergleichbar sind.
 
 Der Viralitäts-Score misst jeden Clip an seinem eigenen lautesten Moment und eignet sich deshalb nur, um Stellen
-innerhalb eines Videos zu vergleichen. Hier zählt vor allem, wie viele Zuschauer dieselbe Szene geclippt haben,
-dazu Reaktionen im Ton und Sprechtempo. Lange Stille wertet ab. Aufrufe zählen nicht.
+innerhalb eines Videos zu vergleichen. Hier zählt, wie laut es für diesen Kanal wird, Lachen, Schreie und Jubel,
+plötzliche Ausbrüche und ob gesprochen wird. Wie viele Zuschauer dieselbe Szene geclippt haben, hilft beim Finden
+(clip_feed), sagt über den Inhalt aber wenig und zählt deshalb kaum. Aufrufe zählen nicht.
+
+Gewichte und Grenze sind an 28 von Hand beurteilten Clips der fünf Kanäle eingestellt (22.12.2026): alle sehr guten
+lagen vorn, einzelne schwache rutschen noch durch.
 """
 from __future__ import annotations
 
@@ -12,14 +16,12 @@ from pathlib import Path
 import numpy as np
 
 from .audio_events import count_events
-from .signals import HYPE_WORDS
-from .virality import LAUGH
 
 QUIET_DB = 20.0  # so weit unter dem lauten Teil des Clips gilt eine Sekunde ohne Sprache als still
 MAX_GAP = 7  # Sekunden Stille am Stück mitten im Clip
 MAX_QUIET = 0.35
-MIN_SCORE = 35.0
-WEIGHTS = {"echo": 0.45, "reaction": 0.25, "pace": 0.15, "punch": 0.15}
+MIN_SCORE = 48.0
+WEIGHTS = {"loud": 0.38, "reaction": 0.30, "burst": 0.12, "talk": 0.12, "echo": 0.08}
 
 
 def _read(path: Path, default):
@@ -31,6 +33,10 @@ def _read(path: Path, default):
 
 def segments(pdir: Path) -> list[dict]:
     return _read(pdir / "transcript.json", {}).get("segments") or []
+
+
+def _unit(x: float) -> float:
+    return min(1.0, max(0.0, x))
 
 
 def active_seconds(loudness: list[float], words: list[dict], duration: float) -> np.ndarray:
@@ -64,8 +70,18 @@ def trim(active: np.ndarray, duration: float) -> tuple[float, float]:
     return (start, end) if end - start >= 5 else (0.0, duration)
 
 
-def rate(pdir: Path, duration: float, echoes: int) -> dict:
-    """→ {score 0–100, keep, start, end, reasons[]}; echoes = weitere Clips derselben Szene."""
+def peak(pdir: Path) -> float | None:
+    """Lauteste Sekunde des Clips in dBFS."""
+    loud = _read(pdir / "audio.json", {}).get("loudness") or []
+    return float(max(loud)) if loud else None
+
+
+def rate(pdir: Path, duration: float, echoes: int, usual_peak: float | None = None) -> dict:
+    """→ {score 0–100, keep, start, end, reasons[]}
+
+    echoes: weitere Clips derselben Szene. usual_peak: üblicher Spitzenpegel des Kanals, denn jeder Streamer ist
+    anders ausgesteuert.
+    """
     loud = _read(pdir / "audio.json", {}).get("loudness") or []
     spoken = segments(pdir)
     events = _read(pdir / "audio_events.json", {})
@@ -75,18 +91,25 @@ def rate(pdir: Path, duration: float, echoes: int) -> dict:
     inner = active[int(start): int(np.ceil(end))]
     length = max(1.0, end - start)
     gap, quiet = longest_gap(inner), 1 - float(inner.mean())
-    text = " ".join(w["word"] for w in words)
     ev = {k: count_events(events.get(k) or [], start, end) for k in ("laugh", "scream", "cheer")}
-    hits = 2 * max(ev["laugh"], len(LAUGH.findall(text))) + ev["scream"] + ev["cheer"] + 0.5 * len(HYPE_WORDS.findall(text))
-    lv = np.asarray(loud, dtype=np.float64)
-    punch = float(np.max(lv) - np.median(lv)) if lv.size else 0.0
-    parts = {"echo": 1 - 0.75 ** echoes, "reaction": min(1.0, hits / (4 * length / 30)),
-             "pace": min(1.0, len(words) / length / 2.5), "punch": min(1.0, max(0.0, punch - 4) / 10)}
+    # Summe der Wahrscheinlichkeiten statt Anzahl: lange, deutliche Lacher zählen mehr als ein unsicherer Treffer
+    strength = sum(f * float(np.sum(events.get(k) or [0.0])) for k, f in (("laugh", 1), ("scream", 1), ("cheer", 0.5)))
+    lv = np.asarray(loud or [-90.0], dtype=np.float64)
+    top, high = float(lv.max()), float(np.percentile(lv, 95))
+    talk = min(1.0, len(words) / length / 1.5)
+    parts = {"loud": _unit(0.35 + (top - usual_peak) / 9) if usual_peak is not None else 0.35,
+             # Lachen ohne Gespräch ist meist nur Hintergrund
+             "reaction": _unit(strength / (4 * length / 30)) * (0.3 + 0.7 * talk),
+             "burst": _unit((top - high - 1.5) / 5), "talk": talk, "echo": 1 - 0.75 ** echoes}
     score = 100 * sum(WEIGHTS[k] * v for k, v in parts.items()) * (1 - 0.5 * quiet)
     reasons = []
     if echoes:
         reasons.append(f"{echoes} weitere{'r' if echoes == 1 else ''} Clip{'s' if echoes > 1 else ''} derselben Szene")
     reasons += [f"{ev[k]}× {label}" for k, label in (("laugh", "Lachen"), ("scream", "Schreien"), ("cheer", "Jubel")) if ev[k]]
+    if parts["loud"] >= 0.7:
+        reasons.append("für den Kanal laut")
+    if parts["burst"] >= 0.6:
+        reasons.append("plötzlicher Ausbruch")
     if gap >= MAX_GAP:
         reasons.append(f"{gap} s Stille")
     keep = score >= MIN_SCORE and gap < MAX_GAP and quiet <= MAX_QUIET

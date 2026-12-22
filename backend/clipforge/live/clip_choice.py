@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import statistics
 import threading
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -9,6 +10,7 @@ from types import SimpleNamespace
 from sqlmodel import Session, select
 
 from ..analysis import clip_quality
+from ..core.config import get_settings
 from ..core.paths import project_dir
 from ..db.models import Clip, Project, Watch
 from ..db.session import session_scope
@@ -19,6 +21,7 @@ from .clip_feed import DAY
 
 log = logging.getLogger("clipforge.clip_choice")
 PATIENCE = timedelta(hours=2)  # danach zählt ein hängender Import nicht mehr als „in Arbeit“
+REFERENCE = 40  # so viele zuletzt geholte Clips bestimmen den üblichen Pegel eines Kanals
 _lock = threading.Lock()  # zwei Analysen können gleichzeitig fertig werden
 
 
@@ -47,12 +50,14 @@ def settle(watch_id: str) -> list[str]:
         if not w or not pending(w):
             return []
         seen = [dict(x) for x in w.seen_clips]
+        peaks = [v for x in seen[-REFERENCE:] if (v := clip_quality.peak(get_settings().projects_dir / x["project_id"])) is not None]
+        usual = statistics.median(peaks) if len(peaks) >= 3 else None
         rated: list[tuple[float, dict, Project, Clip, dict]] = []
         for x in (x for x in seen if x.get("state") == "checking"):
             p = s.get(Project, x["project_id"])
             c = s.exec(select(Clip).where(Clip.project_id == p.id)).first() if p else None
             if p and p.status == "analyzed" and c:
-                r = clip_quality.rate(project_dir(p.id), p.duration, x.get("echoes", 0))
+                r = clip_quality.rate(project_dir(p.id), p.duration, x.get("echoes", 0), usual)
                 rated.append((r["score"], x, p, c, r))
             elif not p or p.status == "error" or now - datetime.fromisoformat(x["picked_at"]) > PATIENCE:
                 x["state"] = "failed"
