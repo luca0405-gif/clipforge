@@ -32,6 +32,7 @@ from ..sources.media import probe
 from ..sources.url_parser import parse_source
 from ..system.binaries import NO_WINDOW, ffmpeg_path, system_report
 from . import schemas
+from .dashboard import allow_dashboard
 
 router = APIRouter(prefix="/api")
 
@@ -50,9 +51,9 @@ def _json_file(path: Path) -> JSONResponse:
 
 
 # ------------------------------------------------------------------------------------------------ System
-@router.get("/ping")
+@router.get("/ping", dependencies=[Depends(allow_dashboard)])
 def ping() -> dict:
-    """Leichtgewichtiger Lebenszeichen-Check (Startskript: läuft ClipForge schon?)."""
+    """Leichtgewichtiger Lebenszeichen-Check (Startskript und LifeOS-Dashboard: läuft ClipForge schon?)."""
     return {"app": "clipforge"}
 
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "../../components/toasts";
 import { Button, Dialog, Field, Segmented } from "../../components/ui";
 import { api } from "../../lib/api";
+import { EMBEDDED } from "../../lib/embed";
 import type { TikTokAccount } from "../../lib/types";
 
 export function ConnectDialog({ open, onOpenChange, accounts }: { open: boolean; onOpenChange: (o: boolean) => void; accounts: TikTokAccount[] }) {
@@ -25,7 +26,12 @@ export function ConnectDialog({ open, onOpenChange, accounts }: { open: boolean;
       if (key.trim() && secret.trim()) await api.saveSettings({ tiktok_client_key: key.trim(), tiktok_client_secret: secret.trim() });
       return api.tiktokLogin();
     },
-    onSuccess: (r) => location.assign(r.url),
+    onSuccess: (r) => {
+      if (!EMBEDDED) return location.assign(r.url);
+      // TikTok lässt sich nicht einbetten: Anmeldung in neuem Tab, die Zahlen laden bei der Rückkehr neu
+      if (window.open(r.url, "_blank")) onOpenChange(false);
+      else toast.error(new Error("Der Browser hat das Anmeldefenster blockiert. Bitte Pop-ups für diese Seite erlauben."));
+    },
     onError: (e) => toast.error(e),
   });
   const ready = !!login.data?.configured || (!!key.trim() && !!secret.trim());

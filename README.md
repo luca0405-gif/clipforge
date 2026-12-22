@@ -135,13 +135,46 @@ Seite **TikTok**: Aufrufe, Likes, Kommentare, Geteilt, Gespeichert, Engagement u
 - Wiedergabezeit, Zuschauerbindung und Traffic-Quellen gibt es auf beiden Wegen nicht, nur in TikTok Studio.
 - Client Secret und Zugangstokens liegen lokal im Datenordner (`settings.json`, `clipforge.db`) und werden nie an den Browser gesendet.
 
-**Im LifeOS-Dashboard anzeigen:** Diese Endpunkte sind für `http://127.0.0.1:8000` und `http://localhost:8000` freigegeben (Einstellung `dashboard_origins`, Umgebungsvariable `CLIPFORGE_DASHBOARD_ORIGINS`). ClipForge muss dafür laufen.
+**Im LifeOS-Dashboard:** Diese Endpunkte darf das Dashboard direkt abrufen (Freigabe siehe [LifeOS-Dashboard](#lifeos-dashboard)):
 
 | Endpunkt | Inhalt |
 |---|---|
 | `GET http://127.0.0.1:8765/api/tiktok/overview?days=28&account=<id>` | `accounts`, `totals`, `daily` (neue Aufrufe pro Tag), `videos` mit allen Kennzahlen, `synced_at` |
 | `GET http://127.0.0.1:8765/api/tiktok/videos/<id>` | ein Video mit `history` |
 | `POST http://127.0.0.1:8765/api/tiktok/sync` | Zahlen jetzt abrufen (ohne Body senden) |
+
+### LifeOS-Dashboard
+
+ClipForge lässt sich mit allen Funktionen als Bereich ins Dashboard einbetten. Es bleibt ein eigenes Programm mit eigenen Daten, das Dashboard zeigt nur die Oberfläche. Einbetten und abrufen dürfen es `http://127.0.0.1:8000` und `http://localhost:8000` (Einstellung `dashboard_origins`, Umgebungsvariable `CLIPFORGE_DASHBOARD_ORIGINS`), andere Webseiten blockiert der Browser.
+
+**1. Bereich einbauen:** `frontend/public/clipforge-panel.js` in die statischen Dateien des Dashboards kopieren (nicht von ClipForge laden, sonst fehlt der Bereich, wenn ClipForge nicht läuft):
+
+```html
+<script src="/static/clipforge-panel.js" defer></script>
+<clip-forge path="/" mode="dark" start-url="/clipforge/start" style="height: calc(100vh - 32px)"></clip-forge>
+```
+
+| Schnittstelle | Bedeutung |
+|---|---|
+| `path` / `navigate(path)` | Seite: `/`, `/projects`, `/library`, `/tiktok`, `/live`, `/settings`, `/p/<Projekt-ID>` |
+| `mode`, `theme` | `light`/`dark`/`system` und `apple`/`xiaomi`; bei Änderung folgt ClipForge sofort |
+| `start-url` | POST-Adresse im Dashboard, die ClipForge startet; ohne sie erscheint kein Startknopf |
+| Ereignis `clipforge-status` | `detail: {online, running}`, z. B. für ein Zeichen in der Navigation (`running` = laufende Aufgaben) |
+| Ereignis `clipforge-route` | `detail: {path}`, z. B. um die Seite in der Adresse zu merken |
+
+**2. Startknopf (optional):** Endpunkt im Dashboard-Backend, Beispiel für FastAPI unter Windows:
+
+```python
+@app.post("/clipforge/start", status_code=202)
+def start_clipforge() -> dict:
+    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                      r"C:\Clips\clipforge\scripts\start.ps1", "-NoBrowser"], creationflags=subprocess.CREATE_NO_WINDOW)
+    return {"started": True}
+```
+
+**3. Kachel auf der Startseite (optional):** `GET http://127.0.0.1:8765/api/dashboard/summary?limit=6` liefert `projects`, `clips_done`, `jobs` (laufend, mit Fortschritt), `top_clips` (nach Viralität), `latest_clips` und `connections` (Twitch-Kanäle, Live-Puffer, TikTok-Konten, Claude). Jeder Eintrag in `jobs` und den Clip-Listen hat einen `path` für das Panel.
+
+Die offizielle TikTok-Anmeldung öffnet sich aus dem Dashboard heraus in einem neuen Tab, weil TikTok sich nicht einbetten lässt.
 
 ### Auto-Watch (Twitch)
 
