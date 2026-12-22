@@ -165,7 +165,8 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
 
     - Im Editor geprüfter/bearbeiteter Text: hat immer Vorrang.
 
-    - Projekt-Transkript von faster-whisper (CPU/CUDA): direkt verwenden.
+    - Projekt-Transkript von faster-whisper (CPU/CUDA): direkt verwenden. Ausnahme sind fertige Twitch-Clips: Sie
+      sind kurz und gehen oft ungeprüft weiter, deshalb immer mit der genauesten Stufe.
     - Projekt-Transkript von der schnellen GPU-Transkription (whisper.cpp/Vulkan): gut genug, um Highlights zu
       finden, aber bei Musik/Rufen ungenau (falscher Text, Wörter ohne Dauer). Darum nur den Clipbereich mit
       faster-whisper auf der CPU neu transkribieren (~1 s je Sekunde Clip). Scheitert das, GPU-Text verwenden.
@@ -177,7 +178,7 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
     tfile = pdir / "transcript.json"
     if tfile.exists():
         data = json.loads(tfile.read_text(encoding="utf-8"))
-        if data.get("device") != "vulkan":
+        if data.get("device") != "vulkan" and (project.kind != "clip" or data.get("model") == PRECISE_MODEL):
             return data["segments"]
         try:
             lang = data.get("language") or ""
@@ -192,7 +193,7 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
             return _range_transcript(project, clip, ctx, start_p, end_p, device="cpu",
                                      language=lang or None, model=PRECISE_MODEL)
         except ClipError as e:
-            log.warning("Genaue Clip-Transkription fehlgeschlagen, nutze GPU-Transkript: %s %s", e.message, e.detail)
+            log.warning("Genaue Clip-Transkription fehlgeschlagen, nutze Projekt-Transkript: %s %s", e.message, e.detail)
             return data["segments"]
     return _range_transcript(project, clip, ctx, start_p, end_p)
 

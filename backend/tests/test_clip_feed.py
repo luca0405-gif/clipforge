@@ -137,6 +137,27 @@ def test_whole_clip_is_cut_and_queued(client, twitch, sample_video, tmp_path, mo
     d = client.get("/api/tiktok/drafts").json()
     assert [(x["status"], x["channel"], x["account"]) for x in d] == [("waiting", "marli", "kanal")]
     assert "Was war das denn bitte?" in d[0]["text"] and "#" in d[0]["text"]
+    # Korrigiert neu exportiert: ersetzt die wartende Fassung
+    client.post(f"/api/clips/{ex[0]['clip_id']}/export", json={"layout": "crop", "captions": "none", "quality": "fast"})
+    wait_job(client, lambda js: sum(j["kind"] == "render" and j["status"] in ("done", "error") for j in js) == 2)
+    assert sorted(x["status"] for x in client.get("/api/tiktok/drafts").json()) == ["discarded", "waiting"]
+
+
+def test_twitch_clips_always_use_most_precise_captions(client, tmp_path, monkeypatch):
+    import json
+
+    import clipforge.render.pipeline as pipeline
+    from clipforge.core.paths import project_dir
+    from clipforge.db.models import Clip
+
+    used = []
+    monkeypatch.setattr(pipeline, "_range_transcript", lambda *a, **kw: used.append(kw["model"]) or ["genau"])
+    for kind, model, want in (("clip", "large-v3-turbo", ["genau"]), ("clip", "large-v3", ["da"]), ("vod", "large-v3-turbo", ["da"])):
+        p = Project(id=f"{kind}{len(model)}", url="u", platform="twitch", kind=kind)
+        (project_dir(p.id) / "transcript.json").write_text(json.dumps(
+            {"device": "cpu", "model": model, "language": "de", "segments": ["da"]}))
+        assert pipeline._clip_transcript(p, Clip(project_id=p.id, start=0, end=9), None, 0, 1) == want
+    assert used == ["large-v3"]
 
 
 # ------------------------------------------------------------------------------------------------ TikTok-Entwürfe

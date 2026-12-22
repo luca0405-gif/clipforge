@@ -52,6 +52,11 @@ def enqueue(export_id: str) -> None:
             return
         if s.exec(select(TikTokDraft).where(TikTokDraft.export_id == export_id)).first():
             return
+        # Neu exportiert, z. B. mit korrigiertem Untertitel: ersetzt die noch nicht gesendete Fassung
+        for old in s.exec(select(TikTokDraft).where(TikTokDraft.project_id == p.id,
+                                                    col(TikTokDraft.status).in_(("waiting", "error")))).all():
+            old.status = "discarded"
+            s.add(old)
         created = p.meta.get("clip_created_at")
         s.add(TikTokDraft(export_id=e.id, project_id=p.id, account_id=w.tiktok_account_id, title=e.title,
                           channel=w.channel, clip_created_at=datetime.fromisoformat(created) if created else e.created_at))

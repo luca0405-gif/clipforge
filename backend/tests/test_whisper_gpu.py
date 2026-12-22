@@ -163,7 +163,7 @@ def test_export_refines_gpu_transcript_on_cpu(tmp_path, monkeypatch):
         return [{"start": 10, "end": 12, "text": "Der Kapitän wird abgelöst", "words": []}]
 
     monkeypatch.setattr(pipeline, "_range_transcript", fake_range)
-    proj, clip = SimpleNamespace(id="x"), SimpleNamespace(id="c", start=10.0, end=20.0)
+    proj, clip = SimpleNamespace(id="x", kind="vod"), SimpleNamespace(id="c", start=10.0, end=20.0)
     segs = pipeline._clip_transcript(proj, clip, None, 0.1, 0.2)
     assert calls["args"] == ("cpu", "de", "large-v3") and segs[0]["text"] == "Der Kapitän wird abgelöst"
 
