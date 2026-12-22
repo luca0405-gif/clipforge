@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session
@@ -13,15 +13,7 @@ from ..core.config import get_settings
 from ..core.errors import ClipError, ErrorCode
 from ..db.session import get_session
 from ..social import analytics, tiktok
-
-
-def allow_dashboard(request: Request, response: Response) -> None:
-    """CORS nur für diese Endpunkte: Das Dashboard darf Zahlen lesen, aber nicht den Rest der ClipForge-API."""
-    origin = request.headers.get("origin", "")
-    if origin in [o.strip().rstrip("/") for o in get_settings().dashboard_origins.split(",") if o.strip()]:
-        response.headers["Access-Control-Allow-Origin"] = origin
-        response.headers["Vary"] = "Origin"
-
+from .dashboard import allow_dashboard
 
 router = APIRouter(prefix="/api/tiktok", tags=["tiktok"])
 shared = [Depends(allow_dashboard)]

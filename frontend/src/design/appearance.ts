@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { EMBEDDED } from "../lib/embed";
 
 export type Theme = "apple" | "xiaomi";
 export type Mode = "light" | "dark" | "system";
@@ -29,7 +30,8 @@ export const useAppearance = create<Appearance>()(
       setFx: (fx) => set({ fx }),
       setDetectedFx: (detectedFx) => set({ detectedFx }),
     }),
-    { name: "clipforge.appearance", partialize: (s) => ({ theme: s.theme, mode: s.mode, fx: s.fx }) },
+    // Eigener Speicherplatz im Dashboard: Dessen Hell/Dunkel-Vorgabe ändert ClipForge im eigenen Tab nicht.
+    { name: EMBEDDED ? "clipforge.appearance.embed" : "clipforge.appearance", partialize: (s) => ({ theme: s.theme, mode: s.mode, fx: s.fx }) },
   ),
 );
 

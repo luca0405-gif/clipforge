@@ -9,7 +9,7 @@
     <script>
       // Theme vor dem ersten Paint setzen (kein Aufblitzen)
       try {
-        const s = JSON.parse(localStorage.getItem("clipforge.appearance") || "{}").state || {};
+        const s = JSON.parse(localStorage.getItem("clipforge.appearance" + (window.parent !== window ? ".embed" : "")) || "{}").state || {};
         const r = document.documentElement;
         r.dataset.theme = s.theme || "apple";
         const m = s.mode || "system";

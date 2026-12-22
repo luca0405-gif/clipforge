@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     # TikTok-Auswertung: eigene TikTok-App für die offizielle Anmeldung (ohne geht das öffentliche Profil)
     tiktok_client_key: str = ""
     tiktok_client_secret: str = ""
-    # Adressen (kommagetrennt), die die TikTok-Auswertung direkt im Browser abrufen dürfen: LifeOS-Dashboard
+    # Adressen (kommagetrennt), die ClipForge einbetten und seine Dashboard-Endpunkte abrufen dürfen: LifeOS-Dashboard
     dashboard_origins: str = "http://127.0.0.1:8000,http://localhost:8000"
     # auto: Grafikkarte (NVENC/QSV/AMF) nutzen, wenn vorhanden – auch im Preset „Maximal“
     prefer_gpu: bool = True

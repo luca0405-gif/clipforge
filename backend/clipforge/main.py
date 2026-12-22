@@ -12,6 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from .api.dashboard import frame_policy
+from .api.dashboard import router as dashboard_router
 from .api.routes import router
 from .api.tiktok_routes import router as tiktok_router
 from .core.config import get_settings
@@ -73,6 +75,7 @@ def create_app() -> FastAPI:
 
     app.include_router(router)
     app.include_router(tiktok_router)
+    app.include_router(dashboard_router)
 
     dist = _frontend_dist()
     if dist:
@@ -81,9 +84,10 @@ def create_app() -> FastAPI:
         @app.get("/{path:path}", include_in_schema=False)
         async def spa(path: str):
             f = dist / path
+            headers = {"Content-Security-Policy": frame_policy()}
             if path and f.is_file() and dist in f.resolve().parents:
-                return FileResponse(f)
-            return FileResponse(dist / "index.html")
+                return FileResponse(f, headers=headers)
+            return FileResponse(dist / "index.html", headers=headers)
     return app
 
 

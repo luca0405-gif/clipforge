@@ -16,6 +16,7 @@ import { LibraryPage } from "../features/library/LibraryPage";
 import { LivePage } from "../features/live/LivePage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { TikTokPage } from "../features/tiktok/TikTokPage";
+import { useEmbedBridge } from "../lib/embedBridge";
 import { useJobs, useLiveUpdates } from "../lib/live";
 
 const NAV = [
@@ -44,6 +45,7 @@ function useAppearanceSync() {
 export function App() {
   useAppearanceSync();
   useLiveUpdates();
+  useEmbedBridge();
   const m = useMotion();
   const location = useLocation();
   const connected = useJobs((s) => s.connected);

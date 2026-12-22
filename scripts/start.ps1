@@ -3,8 +3,10 @@
     - Läuft ClipForge schon, wird nur der Browser geöffnet (kein zweiter Server, kein Update-Konflikt).
     - Wurde ClipForge aktualisiert, während der alte Server noch läuft, wird dieser zuerst beendet, damit die neue
       Version startet (sonst sperrt er clipforge.exe und uv kann nicht aktualisieren).
+    - -NoBrowser: im Hintergrund starten, ohne Browser und ohne Rückfrage (z. B. aus dem LifeOS-Dashboard).
     - Schlägt der Start fehl, bleibt das Fenster offen und zeigt den Fehler.
 #>
+param([switch]$NoBrowser)
 $ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot
 $Url = "http://127.0.0.1:8765"
@@ -15,6 +17,7 @@ function Show-Error([string]$msg) {
   try { $Host.UI.RawUI.WindowTitle = "ClipForge – Fehler" } catch {}
   Write-Host ""
   Write-Host $msg -ForegroundColor Red
+  if ($NoBrowser) { exit 1 }
   try {
     Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.MessageBox]::Show($msg, "ClipForge startet nicht", "OK", "Error") | Out-Null
@@ -40,7 +43,7 @@ if (Test-ClipForge) {
   if ($Version -and $Running -and $Running -ne $Version -and $Busy.Count -gt 0) {
     # Nicht mitten in einer Analyse oder einem Export neu starten
     Write-Host "Neue Version wartet – es läuft gerade eine Aufgabe. Nach dem Ende ClipForge erneut starten." -ForegroundColor Yellow
-    Start-Process $Url
+    if (-not $NoBrowser) { Start-Process $Url }
     Start-Sleep -Seconds 4
     exit 0
   }
@@ -53,7 +56,7 @@ if (Test-ClipForge) {
       ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     for ($i = 0; $i -lt 20 -and (Test-ClipForge); $i++) { Start-Sleep -Milliseconds 250 }
   } else {
-    Start-Process $Url
+    if (-not $NoBrowser) { Start-Process $Url }
     exit 0
   }
 }
@@ -61,6 +64,7 @@ if (Test-ClipForge) {
 Set-Location "$Root\backend"
 # Windows-Zertifikatsspeicher nutzen (Virenscanner wie Norton prüfen HTTPS mit eigenem Zertifikat)
 $env:UV_NATIVE_TLS = "1"
+if ($NoBrowser) { $env:CLIPFORGE_NO_BROWSER = "1" }
 $env:UV_SYSTEM_CERTS = "1"
 New-Item -ItemType Directory -Force -Path (Split-Path $Stamp) | Out-Null
 if ($Version) { Set-Content -Path $Stamp -Value $Version }
