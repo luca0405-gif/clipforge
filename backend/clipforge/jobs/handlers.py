@@ -15,7 +15,7 @@ from ..analysis import signals as sig
 from ..analysis.audio import analyze_audio
 from ..analysis.audio_events import detect_events
 from ..analysis.scenes import detect_scenes
-from ..analysis.scorer import find_highlights
+from ..analysis.scorer import Highlight, find_highlights
 from ..analysis.transcript import pick_model, transcribe
 from ..analysis.virality import ProjectSignals
 from ..core.config import get_settings
@@ -25,6 +25,7 @@ from ..db.models import Clip, Export, Project
 from ..db.session import session_scope
 from ..publish.metadata import generate_post
 from ..render.pipeline import prepare_captions, render_export
+from ..social import drafts
 from ..sources import ytdlp
 from ..sources.media import check_disk, probe, run_ffmpeg
 from ..sources.twitch_chat import download_chat, load_messages
@@ -239,7 +240,11 @@ def analyze(ctx: JobContext) -> dict:
             sentence_starts=[s["start"] for s in segments], sentence_ends=[s["end"] for s in segments],
             scene_cuts=scenes, segments=segments)
         ai_note = ""
-        if segments and ai_select.enabled():
+        if opts.get("whole_clip"):  # fertiger Twitch-Clip: ganz übernehmen statt darin nach Stellen zu suchen
+            end = min(dur, probe(src)["duration"] or dur)
+            highlights = [Highlight(start=0.0, end=end, peak=float(np.argmax(score)) if len(score) else 0.0,
+                                    score=float(np.mean(score)) if len(score) else 0.0, title=project.title)]
+        elif segments and ai_select.enabled():
             ctx.progress(0.94, "Claude wählt Stellen nach Inhalt")
             count = int(opts.get("count", 10))
             try:
@@ -368,6 +373,7 @@ def render(ctx: JobContext) -> dict:
                        **{k: result[k] for k in ("fps", "loudness_pass", "sharpen", "tonemapped")}}
         s.add(ex)
         s.commit()
+    drafts.enqueue(ctx.ref_id)
     return result
 
 

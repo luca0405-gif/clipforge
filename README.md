@@ -180,6 +180,24 @@ Die offizielle TikTok-Anmeldung öffnet sich aus dem Dashboard heraus in einem n
 
 Unter **Live → Auto-Watch** Kanäle hinzufügen. ClipForge prüft sie alle 2 Minuten (anonym, kein API-Schlüssel). Endet ein Stream, wird das neue VOD gesucht (Twitch braucht dafür oft einige Minuten), als Projekt angelegt und mit Chat, Audio und Transkript analysiert. Mit **Auto-Export** werden danach die besten *N* Clips ab einem Mindest-Score in deinem Wunschformat gerendert – inklusive Titel, Beschreibung und Hashtags. „Neuestes VOD clippen“ verarbeitet das letzte VOD sofort. Voraussetzung: ClipForge läuft, und der Kanal hat öffentliche VODs.
 
+### Neueste Clips automatisch (Twitch → TikTok-Entwurf)
+
+Unter **Live → Auto-Watch** „Neueste Clips“ wählen und Kanäle hinzufügen. ClipForge fragt alle 10 Minuten die Clip-Liste des Kanals ab (anonym) und nimmt die **zuletzt erstellten** Clips, egal wie viele Aufrufe sie haben. Der ganze Clip wird mit Untertiteln, Titel und Hashtags im Wunschformat exportiert.
+
+- **Clips pro Tag** begrenzt je Kanal, wie viele in 24 Stunden geholt werden (Standard 1). War der Kanal über einen Tag offline, zählen die letzten 7 Tage.
+- Kein Clip wird doppelt geholt. Clips, die im Abstand von unter 3 Minuten entstanden sind, gelten als dieselbe Szene. Clips unter 5 Sekunden werden übersprungen.
+- **Als Entwurf senden an** (optional) legt fertige Clips ins Postfach des gewählten TikTok-Kontos. Gepostet wird erst in der TikTok-App von Hand. Ohne Auswahl bleibt der Clip nur in der Bibliothek.
+
+Voraussetzungen für Entwürfe: in der eigenen TikTok-App zusätzlich das Produkt „Content Posting API“ und die Berechtigung `video.upload`, das Konto unter „Target users“, dann **TikTok → Konten → Offizielle Anmeldung** mit eingeschaltetem „Clips als Entwurf“.
+
+| Grenze von TikTok | Folge in ClipForge |
+|---|---|
+| Höchstens 5 nicht gepostete Entwürfe in 24 Stunden | weitere Clips warten, der neueste ist zuerst dran, nach 48 Stunden verfallen sie |
+| Entwürfe übernehmen keinen Beschreibungstext | „Text“ in der Liste *TikTok-Entwürfe* kopiert Titel, Beschreibung und Hashtags |
+| Öffentliches Direkt-Posten nur mit geprüfter App | nicht eingebaut |
+
+Nach dem Posten trägt ClipForge den Link beim Export ein, sofern TikTok ihn liefert (nur öffentliche Videos), damit Auswertung und Score-Feedback ihn finden.
+
 ### Upload-Texte (Titel, Beschreibung, Hashtags)
 
 - **Mit Claude** (empfohlen): Ist ein Anthropic-Zugang vorhanden (`ANTHROPIC_API_KEY` als Umgebungsvariable, `ant auth login` oder Schlüssel in den Einstellungen), schreibt Claude (`claude-opus-5-5`, strukturierte JSON-Ausgabe) Titel, Beschreibung und 5–8 Hashtags aus Transkript, Kanal, Kategorie und den Stärken laut Viralitäts-Score.
@@ -311,7 +329,7 @@ Bei Login-, Alters- oder Mitgliedersperren: in den Einstellungen „Cookies aus 
 ### Tests
 
 ```bash
-cd backend && uv run pytest                 # 49 Tests: URL-Parser, Fehler, Scoring, Viralität, Kalibrierung, Auto-Watch, Untertitel, Encoder-Argumente, HDR, E2E-Render
+cd backend && uv run pytest                 # URL-Parser, Fehler, Scoring, Viralität, Kalibrierung, Auto-Watch, Untertitel, Encoder-Argumente, HDR, E2E-Render
 cd frontend && pnpm test                    # Vitest
 cd frontend && pnpm e2e                     # Playwright: Theme-Switch, Fehlermeldung, Editor → Export → Bibliothek, Viralität/Upload/Auto-Watch
 ```

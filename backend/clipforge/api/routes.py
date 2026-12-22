@@ -28,6 +28,7 @@ from ..publish.metadata import generate_post
 from ..render.captions import ANIMATIONS, FONTS, STYLES, style_info
 from ..render.pipeline import captions_file, save_captions, saved_captions
 from ..render.preview import render_preview
+from ..social import drafts
 from ..sources.media import probe
 from ..sources.url_parser import parse_source
 from ..system.binaries import NO_WINDOW, ffmpeg_path, system_report
@@ -623,8 +624,11 @@ def create_watch(body: schemas.WatchCreate, s: Session = Depends(get_session)) -
         raise ClipError(ErrorCode.CONFLICT, f"{ch} wird bereits beobachtet.")
     if body.export_settings:
         schemas.ExportRequest.model_validate(body.export_settings)
+    if body.tiktok_account_id:
+        drafts.require_account(s, body.tiktok_account_id)
     w = Watch(channel=ch, auto_export=body.auto_export, top_n=body.top_n, min_virality=body.min_virality,
-              export_settings=body.export_settings)
+              export_settings=body.export_settings, mode=body.mode, clips_per_day=body.clips_per_day,
+              tiktok_account_id=body.tiktok_account_id)
     s.add(w)
     s.commit()
     s.refresh(w)
@@ -637,6 +641,10 @@ def update_watch(wid: str, body: schemas.WatchUpdate, s: Session = Depends(get_s
     data = body.model_dump(exclude_none=True)
     if data.get("export_settings"):
         schemas.ExportRequest.model_validate(data["export_settings"])
+    if data.get("tiktok_account_id"):
+        drafts.require_account(s, data["tiktok_account_id"])
+    if data.get("mode", w.mode) != w.mode:
+        w.status, w.is_live, w.error = "idle", False, ""
     for k, v in data.items():
         setattr(w, k, v)
     s.add(w)

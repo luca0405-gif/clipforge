@@ -220,6 +220,10 @@ export type Watch = {
   top_n: number;
   min_virality: number;
   export_settings: Partial<ExportSettings>;
+  mode: "vod" | "clips";
+  clips_per_day: number;
+  tiktok_account_id: string;
+  seen_clips: { slug: string; created: string; picked_at: string; project_id: string }[];
   status: "idle" | "live" | "waiting_vod" | "processing" | "error";
   is_live: boolean;
   live_title: string;
@@ -244,7 +248,12 @@ export type Calibration = {
 
 type TikTokMetrics = { views: number | null; likes: number | null; comments: number | null; shares: number | null; saves: number | null };
 export type TikTokAccount = {
-  id: string; source: "public" | "api"; username: string; display_name: string; avatar_url: string; error: string; synced_at: string | null;
+  id: string; source: "public" | "api"; username: string; display_name: string; avatar_url: string; error: string; synced_at: string | null; can_upload: boolean;
+};
+export type TikTokDraft = {
+  id: string; export_id: string; project_id: string; account_id: string; account: string; title: string; channel: string; text: string;
+  status: "waiting" | "processing" | "inbox" | "posted" | "error" | "expired" | "discarded";
+  clip_created_at: string; created_at: string; sent_at: string | null; attempts: number; error: string; has_file: boolean;
 };
 export type TikTokVideo = TikTokMetrics & {
   id: string; account_id: string; title: string; url: string; cover_url: string; duration: number;

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AtSign, Copy, KeyRound, LogIn, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "../../components/toasts";
-import { Button, Dialog, Field, Segmented } from "../../components/ui";
+import { Button, Dialog, Field, Segmented, Switch } from "../../components/ui";
 import { api } from "../../lib/api";
 import { EMBEDDED } from "../../lib/embed";
 import type { TikTokAccount } from "../../lib/types";
@@ -13,6 +13,7 @@ export function ConnectDialog({ open, onOpenChange, accounts }: { open: boolean;
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [secret, setSecret] = useState("");
+  const [upload, setUpload] = useState(false);
   const login = useQuery({ queryKey: ["tiktok-login"], queryFn: api.tiktokLoginInfo, enabled: open && way === "api" });
   const reload = () => qc.invalidateQueries({ queryKey: ["tiktok"] });
   const add = useMutation({
@@ -24,7 +25,7 @@ export function ConnectDialog({ open, onOpenChange, accounts }: { open: boolean;
   const start = useMutation({
     mutationFn: async () => {
       if (key.trim() && secret.trim()) await api.saveSettings({ tiktok_client_key: key.trim(), tiktok_client_secret: secret.trim() });
-      return api.tiktokLogin();
+      return api.tiktokLogin(upload);
     },
     onSuccess: (r) => {
       if (!EMBEDDED) return location.assign(r.url);
@@ -51,7 +52,7 @@ export function ConnectDialog({ open, onOpenChange, accounts }: { open: boolean;
         <div className="col" style={{ gap: "var(--space-3)" }}>
           <ol className="muted tt-steps">
             <li>Auf <a href="https://developers.tiktok.com/apps" target="_blank" rel="noreferrer">developers.tiktok.com</a> eine App öffnen oder anlegen und oben auf „Sandbox“ schalten.</li>
-            <li>„Login Kit“ für Desktop hinzufügen und die Rechte <code>{login.data?.scopes.join(", ") ?? "…"}</code> aktivieren.</li>
+            <li>„Login Kit“ für Desktop hinzufügen und die Rechte <code>{[...(login.data?.scopes ?? ["…"]), ...(upload && login.data ? [login.data.upload_scope] : [])].join(", ")}</code> aktivieren.{upload && " Dafür zusätzlich das Produkt „Content Posting API“ hinzufügen."}</li>
             <li>Diese Redirect URI eintragen:
               <span className="row" style={{ marginTop: 4 }}><code className="grow" style={{ userSelect: "all", overflowWrap: "anywhere" }}>{login.data?.redirect_uri ?? "…"}</code>
                 <Button size="sm" icon variant="ghost" aria-label="Redirect URI kopieren" onClick={() => login.data && navigator.clipboard.writeText(login.data.redirect_uri).then(() => toast.success("Kopiert"))}><Copy /></Button></span></li>
@@ -59,6 +60,7 @@ export function ConnectDialog({ open, onOpenChange, accounts }: { open: boolean;
           </ol>
           <Field label="Client Key"><div className="field"><KeyRound /><input value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder={login.data?.configured ? "Gespeichert" : ""} /></div></Field>
           <Field label="Client Secret"><div className="field"><KeyRound /><input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" placeholder={login.data?.configured ? "Gespeichert" : ""} /></div></Field>
+          <label className="row" style={{ fontSize: "var(--text-sm)" }}><Switch checked={upload} onChange={setUpload} label="Clips als Entwurf senden" />ClipForge darf Clips als Entwurf in mein TikTok-Postfach legen</label>
           <Button variant="primary" disabled={!ready || start.isPending} onClick={() => start.mutate()}><LogIn />Bei TikTok anmelden</Button>
         </div>
       )}
@@ -68,7 +70,7 @@ export function ConnectDialog({ open, onOpenChange, accounts }: { open: boolean;
           {accounts.map((a) => (
             <div key={a.id} className="row">
               <strong style={{ fontSize: "var(--text-sm)" }}>{a.username ? `@${a.username}` : a.display_name}</strong>
-              <span className="badge">{a.source === "api" ? "Offiziell angemeldet" : "Öffentliches Profil"}</span>
+              <span className="badge">{a.source === "api" ? (a.can_upload ? "Offiziell, mit Entwürfen" : "Offiziell angemeldet") : "Öffentliches Profil"}</span>
               <span className="spacer" />
               <Button size="sm" icon variant="ghost" aria-label="Konto trennen" disabled={remove.isPending}
                 onClick={() => window.confirm("Konto trennen? Der gespeicherte Verlauf wird gelöscht.") && remove.mutate(a.id)}><Trash2 /></Button>

@@ -82,6 +82,7 @@ test("Viralität: Clips sortiert, Upload-Texte, Bibliothek und Auto-Watch", asyn
   await expect(page.getByTestId("export-card").first().getByTestId("virality")).toBeVisible();
 
   await page.getByRole("link", { name: "Live" }).click();
+  await page.getByRole("button", { name: "Ganze Streams" }).click();
   await page.getByTestId("watch-channel").fill("ungültig kanal");
   await page.getByRole("button", { name: "Beobachten" }).click();
   await expect(page.getByText(/kein gültiger Twitch-Kanal/)).toBeVisible();
@@ -142,4 +143,29 @@ test("TikTok-Auswertung: Zahlen pro Video, Sortierung, Verlauf und Verbinden", a
   await page.getByTestId("tiktok-username").fill("a b");
   await page.locator(".dialog").getByRole("button", { name: "Verbinden", exact: true }).click();
   await expect(page.getByText(/kein gültiger TikTok-Nutzername/)).toBeVisible();
+});
+
+test("Neueste Clips: Kanal anlegen und TikTok-Entwürfe", async ({ page }) => {
+  const draft = (id: string, status: string, extra = {}) => ({
+    id, export_id: "x", project_id: "p", account_id: "a", account: "kanal", title: `Clip ${id}`, channel: "marli", text: "Titel #tag", status,
+    clip_created_at: new Date().toISOString(), created_at: new Date().toISOString(), sent_at: null, attempts: 0, error: "", has_file: false, ...extra,
+  });
+  await page.route("**/api/tiktok/overview*", (r) => r.fulfill({ json: {
+    accounts: [{ id: "a", source: "api", username: "kanal", display_name: "Kanal", avatar_url: "", error: "", synced_at: null, can_upload: true },
+      { id: "b", source: "public", username: "nurlesen", display_name: "", avatar_url: "", error: "", synced_at: null, can_upload: false }],
+    totals: {}, daily: [], videos: [], tracking_since: null, synced_at: null } }));
+  await page.route("**/api/tiktok/drafts", (r) => r.fulfill({ json: [draft("1", "inbox"), draft("2", "error", { error: "Anmeldung abgelaufen." }), draft("3", "discarded")] }));
+  await page.goto("/live");
+  await expect(page.getByLabel("Als Entwurf senden an").first().locator("option")).toHaveText(["Nicht senden, nur schneiden", "@kanal"]);
+  const name = `e2e_${Date.now() % 100000}`;
+  await page.getByTestId("watch-channel").fill(name);
+  await page.getByRole("button", { name: "Beobachten" }).click();
+  const card = page.getByTestId("watch-card").filter({ hasText: name });
+  await expect(card).toContainText("Neueste Clips");
+  await expect(card).toContainText("1 Clip pro Tag");
+  await expect(page.getByTestId("tiktok-draft")).toHaveCount(2);
+  await expect(page.getByTestId("tiktok-draft").first()).toContainText("Im TikTok-Postfach");
+  await expect(page.getByTestId("tiktok-draft").nth(1).getByRole("button", { name: "Erneut" })).toBeVisible();
+  await card.getByRole("button", { name: "Kanal entfernen" }).click();
+  await expect(card).toHaveCount(0);
 });

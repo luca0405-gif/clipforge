@@ -4,7 +4,7 @@ import type {
   CaptionOpts,
   CaptionText,
   Analysis, ApiErrorBody, AudioData, Calibration, Clip, Export, ExportSettings, Job, LiveSession, PostText, Project,
-  Rect, Settings, StorageUsage, CleanupResult, SystemReport, TikTokOverview, TikTokVideoDetail, Transcript, Watch,
+  Rect, Settings, StorageUsage, CleanupResult, SystemReport, TikTokDraft, TikTokOverview, TikTokVideoDetail, Transcript, Watch,
 } from "./types";
 
 export class ApiError extends Error {
@@ -104,12 +104,15 @@ export const api = {
   tiktokSync: () => req<{ accounts: number; videos: number; failed: number }>("POST", "/tiktok/sync"),
   tiktokAdd: (username: string) => req<{ id: string }>("POST", "/tiktok/accounts", { username }),
   tiktokRemove: (id: string) => req<void>("DELETE", `/tiktok/accounts/${id}`),
-  tiktokLoginInfo: () => req<{ redirect_uri: string; scopes: string[]; configured: boolean }>("GET", "/tiktok/login"),
-  tiktokLogin: () => req<{ url: string }>("POST", "/tiktok/login"),
+  tiktokLoginInfo: () => req<{ redirect_uri: string; scopes: string[]; upload_scope: string; configured: boolean }>("GET", "/tiktok/login"),
+  tiktokLogin: (upload: boolean) => req<{ url: string }>("POST", "/tiktok/login", { upload }),
+  tiktokDrafts: () => req<TikTokDraft[]>("GET", "/tiktok/drafts"),
+  retryDraft: (id: string) => req<void>("POST", `/tiktok/drafts/${id}/retry`),
+  discardDraft: (id: string) => req<void>("DELETE", `/tiktok/drafts/${id}`),
 
   watches: () => req<Watch[]>("GET", "/watches"),
-  addWatch: (w: { channel: string; auto_export: boolean; top_n: number; min_virality: number; export_settings: Partial<ExportSettings> }) => req<Watch>("POST", "/watches", w),
-  updateWatch: (id: string, w: Partial<Pick<Watch, "enabled" | "auto_export" | "top_n" | "min_virality" | "export_settings">>) => req<Watch>("PATCH", `/watches/${id}`, w),
+  addWatch: (w: { channel: string; auto_export: boolean; top_n: number; min_virality: number; export_settings: Partial<ExportSettings>; mode: Watch["mode"]; clips_per_day: number; tiktok_account_id: string }) => req<Watch>("POST", "/watches", w),
+  updateWatch: (id: string, w: Partial<Pick<Watch, "enabled" | "auto_export" | "top_n" | "min_virality" | "export_settings" | "mode" | "clips_per_day" | "tiktok_account_id">>) => req<Watch>("PATCH", `/watches/${id}`, w),
   deleteWatch: (id: string) => req<void>("DELETE", `/watches/${id}`),
   checkWatch: (id: string) => req<Watch>("POST", `/watches/${id}/check`),
   processLatest: (id: string) => req<{ project_id: string; vod: { id: string; title: string } }>("POST", `/watches/${id}/process-latest`),

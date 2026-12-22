@@ -115,6 +115,9 @@ class WatchCreate(BaseModel):
     top_n: int = Field(3, ge=1, le=20)
     min_virality: float = Field(55, ge=0, le=100)
     export_settings: dict[str, Any] = Field(default_factory=dict)
+    mode: Literal["vod", "clips"] = "vod"
+    clips_per_day: int = Field(1, ge=1, le=10)
+    tiktok_account_id: str = ""
 
 
 class WatchUpdate(BaseModel):
@@ -123,6 +126,9 @@ class WatchUpdate(BaseModel):
     top_n: int | None = Field(None, ge=1, le=20)
     min_virality: float | None = Field(None, ge=0, le=100)
     export_settings: dict[str, Any] | None = None
+    mode: Literal["vod", "clips"] | None = None
+    clips_per_day: int | None = Field(None, ge=1, le=10)
+    tiktok_account_id: str | None = None
 
 
 class PublishedAdd(BaseModel):

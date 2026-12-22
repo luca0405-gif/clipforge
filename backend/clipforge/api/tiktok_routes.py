@@ -12,7 +12,7 @@ from sqlmodel import Session
 from ..core.config import get_settings
 from ..core.errors import ClipError, ErrorCode
 from ..db.session import get_session
-from ..social import analytics, tiktok
+from ..social import analytics, drafts, tiktok
 from .dashboard import allow_dashboard
 
 router = APIRouter(prefix="/api/tiktok", tags=["tiktok"])
@@ -55,12 +55,34 @@ def delete_account(account_id: str) -> None:
 def login_info() -> dict:
     s = get_settings()
     return {"redirect_uri": tiktok.redirect_uri(), "scopes": tiktok.SCOPES.split(","),
+            "upload_scope": tiktok.UPLOAD_SCOPE,
             "configured": bool(s.tiktok_client_key and s.tiktok_client_secret)}
 
 
+class LoginStart(BaseModel):
+    upload: bool = False  # zusätzlich erlauben, Clips als Entwurf zu senden (Berechtigung video.upload)
+
+
 @router.post("/login")
-def start_login() -> dict:
-    return {"url": tiktok.login_url()}
+def start_login(body: LoginStart | None = None) -> dict:
+    return {"url": tiktok.login_url(upload=bool(body and body.upload))}
+
+
+@router.get("/drafts")
+def list_drafts(s: Session = Depends(get_session)) -> list[dict]:
+    """Clips auf dem Weg ins TikTok-Postfach, neueste zuerst."""
+    return drafts.listing(s)
+
+
+@router.post("/drafts/{draft_id}/retry", status_code=204)
+async def retry_draft(draft_id: str) -> None:
+    drafts.retry(draft_id)
+    await asyncio.to_thread(drafts.tick)
+
+
+@router.delete("/drafts/{draft_id}", status_code=204)
+def discard_draft(draft_id: str) -> None:
+    drafts.discard(draft_id)
 
 
 @router.get("/callback/", include_in_schema=False)

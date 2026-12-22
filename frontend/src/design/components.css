@@ -245,6 +245,10 @@
 .stat-row { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); }
 .stat-row .views { font-weight: var(--weight-bold); font-size: var(--text-sm); }
 .watch-card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-lg); }
+.draft-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; }
+.draft-row > img, .draft-thumb { width: 40px; height: 64px; object-fit: cover; border-radius: var(--radius-sm); background: var(--glass-border); flex: none; }
+.draft-title { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .draft-row { flex-wrap: wrap; } }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 60%, transparent); animation: live-pulse 1.6s infinite; }
 @keyframes live-pulse { 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 [data-fx="off"] .live-dot { animation: none; }
