@@ -20,7 +20,7 @@ from .audio_events import count_events
 QUIET_DB = 20.0  # so weit unter dem lauten Teil des Clips gilt eine Sekunde ohne Sprache als still
 MAX_GAP = 7  # Sekunden Stille am Stück mitten im Clip
 MAX_QUIET = 0.35
-MIN_SCORE = 48.0
+MIN_SCORE = 46.0
 WEIGHTS = {"loud": 0.38, "reaction": 0.30, "burst": 0.12, "talk": 0.12, "echo": 0.08}
 
 
