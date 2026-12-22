@@ -52,11 +52,12 @@ def _load(model: str, device: str, compute: str):
 def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], None] | None = None,
                check_cancel: Callable[[], None] | None = None, partial: Path | None = None,
                device: str | None = None, language: str | None = None, model: str | None = None,
-               precise: bool = False) -> dict:
+               precise: bool = False, hotwords: str | None = None) -> dict:
     """Transkribiert mit Wort-Zeitstempeln.
 
     partial: Zwischenstand-Datei. Sie wird laufend geschrieben; nach einem Abbruch oder Neustart geht es ab dem
     letzten fertigen Satz weiter (nur der Rest der Audiospur wird transkribiert).
+    hotwords: Wörter, die Whisper bevorzugt schreibt (nur CPU/CUDA). Kann Wörter erfinden, siehe vocab.fuse().
     """
     import json
     import subprocess
@@ -122,7 +123,7 @@ def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], Non
                else {"min_silence_duration_ms": 500})
         segments, info = model.transcribe(  # type: ignore[attr-defined]
             audio_in, language=lang, word_timestamps=True, vad_filter=True, beam_size=5, vad_parameters=vad,
-            condition_on_previous_text=not precise,
+            condition_on_previous_text=not precise, hotwords=hotwords,
             **({"no_speech_threshold": 0.8, "log_prob_threshold": -1.5} if precise else {}),
         )
         lang = lang or info.language

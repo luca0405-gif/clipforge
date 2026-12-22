@@ -9,6 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ..analysis import vocab
 from ..analysis.faces import track_faces
 from ..analysis.transcript import detect_language, transcribe
 from ..core.config import get_settings
@@ -210,8 +211,20 @@ def _range_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: fl
                 "-ar", "16000", str(wav)], duration=clip.end - s0 + pad, ctx=ctx,
                error_code=ErrorCode.TRANSCRIBE_FAILED, error_msg="Audio für Untertitel konnte nicht gelesen werden.")
     try:
-        res = transcribe(wav, clip.end - s0 + pad, on_progress=ctx.sub(start_p, end_p), check_cancel=ctx.check_cancel,
+        length = clip.end - s0 + pad
+        words = vocab.words_for(project.channel, language) if model else []
+        mid_p = (start_p + end_p) / 2 if words else end_p
+        res = transcribe(wav, length, on_progress=ctx.sub(start_p, mid_p), check_cancel=ctx.check_cancel,
                          device=device, language=language, model=model, precise=model is not None)
+        if words and res["segments"]:
+            # Zweiter Durchlauf mit den Wörtern des Streamers; übernommen werden nur verhörte Listenwörter
+            try:
+                boosted = transcribe(wav, length, on_progress=ctx.sub(mid_p, end_p), check_cancel=ctx.check_cancel,
+                                     device=device, language=language or res.get("language"), model=model,
+                                     precise=True, hotwords=", ".join(words))
+                res["segments"] = vocab.fuse(res["segments"], boosted["segments"], words)
+            except ClipError as e:
+                log.warning("Durchlauf mit Wortliste fehlgeschlagen, nutze Text ohne: %s %s", e.message, e.detail)
     finally:
         wav.unlink(missing_ok=True)
     for seg in res["segments"]:

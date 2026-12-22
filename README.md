@@ -54,6 +54,17 @@ Video). Danach ist jedes Wort ein Eingabefeld: tippen zum Korrigieren, leeren zu
 markiert, Klick auf ein Wort springt im Player dorthin. Die Wort-Zeiten bleiben erhalten. Der Export nutzt genau diesen
 Text; wird der Clip später verlängert, muss der Text neu geprüft werden.
 
+### Slang und Namen der Streamer
+
+Für Marli, CoachLim, SidneyEweka, EliasN97 und NiklasWilson gibt es je eine Wortliste mit Namen und Ausdrücken aus ihren
+Clip- und Stream-Titeln, dazu deutschen Twitch-Slang („Crashout“, „Digga“, „Ragebait“ …). ClipForge erkennt den Clip damit
+zweimal: einmal ohne und einmal mit Liste. Es gilt der Text ohne Liste; daraus ersetzt werden nur Wörter, die an derselben
+Stelle ähnlich klingen und unsicher erkannt wurden. So kann die Liste keine Wörter hinzufügen, die niemand gesagt hat. Die
+genaue Erkennung dauert dadurch etwa doppelt so lange.
+
+Korrigierst du im Editor ein verhörtes Wort, merkt sich ClipForge die richtige Schreibweise für diesen Kanal
+(`learned_words.json` im Datenordner, höchstens 30 je Kanal). Die festen Listen stehen in `backend/clipforge/analysis/vocab.py`.
+
 Die App prüft alles unter **Einstellungen → Systemprüfung** und zeigt den passenden Installationsbefehl, wenn etwas fehlt.
 
 ## Nutzung

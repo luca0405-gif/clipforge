@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlmodel import Session, col, select
 
+from ..analysis import vocab
 from ..analysis.faces import suggest_facecam, track_faces
 from ..analysis.virality import ProjectSignals, explain
 from ..core.config import get_settings
@@ -402,7 +403,11 @@ def prepare_clip_captions(cid: str, s: Session = Depends(get_session)) -> Job:
 @router.put("/clips/{cid}/captions")
 def put_captions(cid: str, body: schemas.CaptionText, s: Session = Depends(get_session)) -> dict:
     c = _get(s, Clip, cid)
-    return save_captions(c.project_id, c, [seg.model_dump() for seg in body.segments], edited=True)
+    before = saved_captions(c.project_id, c)
+    data = save_captions(c.project_id, c, [seg.model_dump() for seg in body.segments], edited=True)
+    if before:
+        vocab.learn(_get(s, Project, c.project_id).channel, before["segments"], data["segments"])
+    return data
 
 
 @router.delete("/clips/{cid}/captions", status_code=204)
