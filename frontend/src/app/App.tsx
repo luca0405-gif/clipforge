@@ -2,7 +2,7 @@ import * as RTooltip from "@radix-ui/react-tooltip";
 import { ChartColumn, Film, FolderOpen, Library, Plus, Radio, Settings } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { useEffect } from "react";
-import { NavLink, Route, Routes, useLocation } from "react-router";
+import { NavLink, Route, Routes, useLocation, useParams } from "react-router";
 import { JobsDock } from "../components/JobsDock";
 import { ThemeSwitcher } from "../components/ThemeSwitcher";
 import { Toasts } from "../components/toasts";
@@ -40,6 +40,12 @@ function useAppearanceSync() {
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
+}
+
+/** Je Projekt neu aufbauen: Reiter, Auswahl und Einstellungen des vorigen Clips sollen nicht stehen bleiben. */
+function Editor() {
+  const { id } = useParams();
+  return <EditorPage key={id} />;
 }
 
 export function App() {
@@ -95,7 +101,7 @@ export function App() {
               <Routes location={location}>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
-                <Route path="/p/:id" element={<EditorPage />} />
+                <Route path="/p/:id" element={<Editor />} />
                 <Route path="/library" element={<LibraryPage />} />
                 <Route path="/tiktok" element={<TikTokPage />} />
                 <Route path="/live" element={<LivePage />} />
