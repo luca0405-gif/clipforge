@@ -25,7 +25,7 @@ from ..jobs.manager import manager
 from ..live import watcher as watch_mod
 from ..live.recorder import live_manager
 from ..publish.metadata import generate_post
-from ..render.captions import ANIMATIONS, FONTS, STYLES, style_info
+from ..render.captions import ANIMATIONS, DEFAULT_STYLE, FONTS, STYLES, style_info
 from ..render.pipeline import captions_file, save_captions, saved_captions
 from ..render.preview import render_preview
 from ..social import drafts
@@ -99,7 +99,7 @@ def caption_styles() -> dict:
 
 
 @router.get("/caption-preview")
-def caption_preview(style: str = "glass", opts: str = "", anim: str = "auto", glass: str = "dark",
+def caption_preview(style: str = DEFAULT_STYLE, opts: str = "", anim: str = "auto", glass: str = "dark",
                     aspect: str = "9:16", clip: str | None = None, tile: bool = False,
                     s: Session = Depends(get_session)) -> Response:
     """Standbild des Stils in echter Render-Darstellung (libass + Glas), optional auf einem Bild aus dem Clip.

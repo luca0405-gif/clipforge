@@ -232,8 +232,8 @@ Im Export-Tab gibt es eine **Stil-Galerie**: jede Kachel ist ein echtes libass-S
 
 | Preset | Schrift | Look | Standard-Animation |
 |---|---|---|---|
-| **Apple Glass** (Standard) | Inter Display | Text auf echter Glas-Pille (Weichzeichner, Randlicht, Schatten), dunkel/hell | Wort für Wort |
-| Impact | Anton | große Großbuchstaben, dicke Kontur, gelber Akzent, 2 Wörter | Bounce |
+| **Impact** (Standard) | Anton | große Großbuchstaben, dicke Kontur, gelber Akzent, 2 Wörter | Bounce |
+| Apple Glass | Inter Display | Text auf echter Glas-Pille (Weichzeichner, Randlicht, Schatten), dunkel/hell | Wort für Wort |
 | Bold Pop | Inter Black | kräftig, aktives Wort ploppt farbig | Wort für Wort |
 | Karaoke | Inter Bold | ganze Zeile, gesprochenes Wort färbt sich | Highlight |
 | Highlight-Box | Inter Bold | farbige Box hinter dem aktiven Wort | Highlight |

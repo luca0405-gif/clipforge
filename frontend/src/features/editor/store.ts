@@ -4,7 +4,7 @@ import type { ExportSettings } from "../../lib/types";
 export const DEFAULT_EXPORT: ExportSettings = {
   aspect: "9:16",
   layout: "track",
-  captions: "glass",
+  captions: "beast",
   glass_mode: "dark",
   quality: "max",
   normalize: true,

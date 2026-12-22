@@ -64,11 +64,13 @@ class CaptionStyle:
         return FONTS[self.font].ass if self.font in FONTS else self.font
 
 
+DEFAULT_STYLE = "beast"  # Impact mit Bounce; gleicher Wert in frontend/src/features/editor/store.ts
+
 STYLES: dict[str, CaptionStyle] = {s.id: s for s in (
-    CaptionStyle("glass", "Apple Glass", "inter-semibold", 0.056, False, False, 6, 34, WHITE, WHITE, "&H40000000", 0,
-                 1.2, BLACK, 0.16, "reveal", glass=True, description="Text auf echter Glas-Pille"),
     CaptionStyle("beast", "Impact", "anton", 0.088, False, True, 2, 16, WHITE, "&H0000E6FF", BLACK, 6.5, 3.0,
                  "&H90000000", 0.30, "bounce", description="Große Großbuchstaben, dicke Kontur, Gelb-Akzent"),
+    CaptionStyle("glass", "Apple Glass", "inter-semibold", 0.056, False, False, 6, 34, WHITE, WHITE, "&H40000000", 0,
+                 1.2, BLACK, 0.16, "reveal", glass=True, description="Text auf echter Glas-Pille"),
     CaptionStyle("bold", "Bold Pop", "inter-black", 0.078, True, True, 3, 18, WHITE, "&H0034E1FF", BLACK, 5.0, 2.0,
                  "&H90000000", 0.28, "reveal", description="Kräftig, aktives Wort ploppt farbig"),
     CaptionStyle("karaoke", "Karaoke", "inter-bold", 0.058, True, False, 5, 30, WHITE, "&H0000D7FF", BLACK, 3.2,

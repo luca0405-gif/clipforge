@@ -4,6 +4,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from ..render.captions import DEFAULT_STYLE
+
 
 class ProjectCreate(BaseModel):
     url: str
@@ -68,7 +70,7 @@ class CaptionOpts(BaseModel):
 
 
 class CaptionPreview(BaseModel):
-    captions: str = Field("glass", pattern=r"^[a-z]+$")
+    captions: str = Field(DEFAULT_STYLE, pattern=r"^[a-z]+$")
     caption_opts: CaptionOpts | None = None
     word_anim: str = "auto"
     glass_mode: Literal["dark", "light"] = "dark"
@@ -79,7 +81,7 @@ class CaptionPreview(BaseModel):
 class ExportRequest(BaseModel):
     aspect: Literal["16:9", "9:16", "1:1", "4:5"] = "9:16"
     layout: Literal["fit", "blur", "crop", "track", "split"] = "crop"
-    captions: str = Field("glass", pattern=r"^[a-z]+$")  # Preset-ID aus /caption-styles oder "none"
+    captions: str = Field(DEFAULT_STYLE, pattern=r"^[a-z]+$")  # Preset-ID aus /caption-styles oder "none"
     caption_opts: CaptionOpts | None = None
     glass_mode: Literal["dark", "light"] = "dark"
     # Animation; auto = Standard des Presets (siehe captions.ANIMATIONS)
