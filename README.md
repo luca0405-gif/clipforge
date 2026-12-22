@@ -145,6 +145,8 @@ Seite **TikTok**: Aufrufe, Likes, Kommentare, Geteilt, Gespeichert, Engagement u
 
 ### LifeOS-Dashboard
 
+Die neue Dashboard-Oberfläche liegt fertig zum Einbau in [`lifeos-dashboard/`](lifeos-dashboard/README.md).
+
 ClipForge lässt sich mit allen Funktionen als Bereich ins Dashboard einbetten. Es bleibt ein eigenes Programm mit eigenen Daten, das Dashboard zeigt nur die Oberfläche. Einbetten und abrufen dürfen es `http://127.0.0.1:8000` und `http://localhost:8000` (Einstellung `dashboard_origins`, Umgebungsvariable `CLIPFORGE_DASHBOARD_ORIGINS`), andere Webseiten blockiert der Browser.
 
 **1. Bereich einbauen:** `frontend/public/clipforge-panel.js` in die statischen Dateien des Dashboards kopieren (nicht von ClipForge laden, sonst fehlt der Bereich, wenn ClipForge nicht läuft):
@@ -159,6 +161,7 @@ ClipForge lässt sich mit allen Funktionen als Bereich ins Dashboard einbetten. 
 | `path` / `navigate(path)` | Seite: `/`, `/projects`, `/library`, `/tiktok`, `/live`, `/settings`, `/p/<Projekt-ID>` |
 | `mode`, `theme` | `light`/`dark`/`system` und `apple`/`xiaomi`; bei Änderung folgt ClipForge sofort |
 | `start-url` | POST-Adresse im Dashboard, die ClipForge startet; ohne sie erscheint kein Startknopf |
+| `hide` | Punkte der ClipForge-Navigation ausblenden, die das Dashboard selbst hat, z. B. `/tiktok` (mehrere mit Komma) |
 | Ereignis `clipforge-status` | `detail: {online, running}`, z. B. für ein Zeichen in der Navigation (`running` = laufende Aufgaben) |
 | Ereignis `clipforge-route` | `detail: {path}`, z. B. um die Seite in der Adresse zu merken |
 

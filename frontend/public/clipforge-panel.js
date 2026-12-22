@@ -6,6 +6,7 @@
  *   <clip-forge path="/library" mode="dark" start-url="/clipforge/start"></clip-forge>
  *
  * Attribute:  src (Standard http://127.0.0.1:8765), path (Startseite), mode (light|dark|system), theme (apple|xiaomi),
+ *             hide (Punkte der ClipForge-Navigation ausblenden, die das Dashboard selbst hat, z. B. "/tiktok"; mehrere mit Komma),
  *             start-url (POST-Adresse im Dashboard, die ClipForge startet; ohne sie fehlt der Startknopf)
  * Ereignisse: clipforge-status {online, running}, clipforge-route {path}
  */
@@ -23,7 +24,7 @@
     @media (prefers-reduced-motion: reduce) { iframe { transition: none; } }`;
 
   class ClipForge extends HTMLElement {
-    static observedAttributes = ["path", "mode", "theme"];
+    static observedAttributes = ["path", "mode", "theme", "hide"];
     #frame; #state; #title; #text; #button; #timer; #readyTimer; #online = null; #running = 0; #ready = false; #starting = 0;
 
     constructor() {
@@ -62,7 +63,8 @@
     }
 
     #send(type, data) { this.#frame?.contentWindow?.postMessage({ type: `clipforge:${type}`, ...data }, this.base); }
-    #sendAppearance() { this.#send("appearance", { mode: this.getAttribute("mode"), theme: this.getAttribute("theme") }); }
+    #sendAppearance() { this.#send("appearance", { mode: this.getAttribute("mode"), theme: this.getAttribute("theme"),
+      hide: (this.getAttribute("hide") || "").split(",").map((x) => x.trim()).filter(Boolean) }); }
     #emit(name, detail) { this.dispatchEvent(new CustomEvent(`clipforge-${name}`, { detail, bubbles: true, composed: true })); }
 
     #show(title, text = "", canStart = false) {

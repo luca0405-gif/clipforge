@@ -16,6 +16,7 @@ import { LibraryPage } from "../features/library/LibraryPage";
 import { LivePage } from "../features/live/LivePage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { TikTokPage } from "../features/tiktok/TikTokPage";
+import { useHiddenNav } from "../lib/embed";
 import { useEmbedBridge } from "../lib/embedBridge";
 import { useJobs, useLiveUpdates } from "../lib/live";
 
@@ -49,6 +50,7 @@ export function App() {
   const m = useMotion();
   const location = useLocation();
   const connected = useJobs((s) => s.connected);
+  const hidden = useHiddenNav((s) => s.hidden);
   const isEditor = location.pathname.startsWith("/p/");
   const title = NAV.find((n) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)))?.label ?? "Editor";
 
@@ -63,7 +65,7 @@ export function App() {
             <span className="brand-name">ClipForge</span>
           </div>
           <LayoutGroup id="nav">
-            {NAV.map((n) => (
+            {NAV.filter((n) => !hidden.includes(n.to)).map((n) => (
               <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
                 {({ isActive }) => (
                   <>
