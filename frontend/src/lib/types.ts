@@ -150,6 +150,13 @@ export type Clip = {
   virality_info: ViralityInfo | Record<string, never>;
   post: PostText | Record<string, never>;
   settings: Partial<ExportSettings>;
+  waiting: boolean;
+};
+
+/** Automatisch geholter Clip, der auf Freigabe zum Erstellen wartet. */
+export type WaitingClip = {
+  id: string; project_id: string; title: string; channel: string; duration: number; clip_created_at: string | null;
+  settings: Partial<ExportSettings>; thumb_url: string; path: string;
 };
 
 export type Export = {
@@ -222,6 +229,7 @@ export type Watch = {
   export_settings: Partial<ExportSettings>;
   mode: "vod" | "clips";
   clips_per_day: number;
+  review: boolean;
   tiktok_account_id: string;
   tiktok_handle: string;
   seen_clips: { slug: string; created: string; picked_at: string; project_id: string }[];

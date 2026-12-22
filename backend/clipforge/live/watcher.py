@@ -134,7 +134,7 @@ def poll_clips(w: Watch, now: datetime) -> None:
         if not known:
             manager.submit("ingest", pid, {"auto_analyze": True, "analyze_options": {
                 "source": "watch", "watch_id": w.id, "whole_clip": True, "scenes": False,
-                "auto_export": {"top_n": 1, "min_virality": 0, "settings": w.export_settings or {}}}})
+                "auto_export": {"top_n": 1, "min_virality": 0, "settings": w.export_settings or {}, "review": w.review}}})
             log.info("Neueste Clips %s: %s (%s) → Projekt %s", w.channel, c.slug, c.created, pid)
     _save(w.id, status="idle", error="", last_checked_at=now)
 

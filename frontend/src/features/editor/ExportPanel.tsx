@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Rocket, ScanFace } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "../../components/toasts";
 import { Button, ErrorBox, Progress, Segmented, Slider, Switch } from "../../components/ui";
 import { useMotion } from "../../design/motion";
@@ -58,6 +58,19 @@ export function ExportPanel({ project, clip }: { project: Project; clip: Clip | 
     onSuccess: () => {
       toast.info("Export gestartet", settings.quality === "max" ? "Maximale Qualität – das dauert etwas länger." : undefined);
       qc.invalidateQueries({ queryKey: ["exports"] });
+      qc.invalidateQueries({ queryKey: ["clips", project.id] });
+      qc.invalidateQueries({ queryKey: ["waiting"] });
+    },
+    onError: (e) => toast.error(e),
+  });
+
+  const [future, setFuture] = useState(false);
+  const forAll = useMutation({
+    mutationFn: () => api.applyWaiting(settings, future),
+    onSuccess: (r) => {
+      toast.success(r.updated === 1 ? "Für 1 wartenden Clip übernommen" : `Für ${r.updated} wartende Clips übernommen`, future ? "Gilt auch für künftige Clips aller Kanäle." : undefined);
+      qc.invalidateQueries({ queryKey: ["waiting"] });
+      qc.invalidateQueries({ queryKey: ["watches"] });
     },
     onError: (e) => toast.error(e),
   });
@@ -136,10 +149,19 @@ export function ExportPanel({ project, clip }: { project: Project; clip: Clip | 
         <label className="row" style={{ fontSize: "var(--text-sm)" }}><Switch checked={settings.sharpen} onChange={(sharpen) => setSettings({ sharpen })} label="Nachschärfen" />Nach Hochskalierung nachschärfen</label>
       </div>
 
+      {clip?.waiting && (
+        <div className="opt-group" data-testid="waiting-options">
+          <span className="eyebrow">Wartender Clip</span>
+          <span className="muted" style={{ fontSize: "var(--text-sm)" }}>Änderungen werden für diesen Clip gemerkt. Erstellt wird er erst mit dem Knopf unten.</span>
+          <label className="row" style={{ fontSize: "var(--text-sm)" }}><Switch checked={future} onChange={setFuture} label="Auch für künftige Clips" />Auch für künftige Clips aller Kanäle</label>
+          <Button onClick={() => forAll.mutate()} disabled={forAll.isPending || (settings.layout === "split" && !settings.facecam)}>Für alle wartenden Clips übernehmen</Button>
+        </div>
+      )}
+
       <div className="export-cta col">
         {run.error && <ErrorBox error={run.error as Error} />}
         <Button variant="primary" size="lg" onClick={() => run.mutate()} disabled={!range || run.isPending || (settings.layout === "split" && !settings.facecam)} data-testid="export">
-          <Rocket />{clip ? "Clip exportieren" : "Auswahl exportieren"}
+          <Rocket />{clip?.waiting ? "Clip erstellen" : clip ? "Clip exportieren" : "Auswahl exportieren"}
         </Button>
       </div>
 

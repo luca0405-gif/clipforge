@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Clapperboard, DownloadCloud, FileText, HardDrive, Rocket, RotateCcw, Send, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "../../components/toasts";
 import { Button, ErrorBox, Progress, Segmented } from "../../components/ui";
 import { api } from "../../lib/api";
 import { fmtTime } from "../../lib/format";
 import { useJobs } from "../../lib/live";
-import type { Clip } from "../../lib/types";
+import type { Clip, ExportSettings } from "../../lib/types";
 import { ClipList } from "./ClipList";
 import { ExportPanel } from "./ExportPanel";
 import { Player } from "./Player";
@@ -22,7 +22,8 @@ export function EditorPage() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<Tab>("clips");
+  const [query] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(query.get("tab") === "export" ? "export" : "clips");
   const ed = useEditor();
 
   const project = useQuery({
@@ -35,14 +36,13 @@ export function EditorPage() {
   const analysis = useQuery({ queryKey: ["analysis", id], queryFn: () => api.analysis(id), enabled: !!p?.has_analysis, retry: false });
   const job = useJobs((s) => Object.values(s.jobs).find((j) => j.project_id === id && j.kind !== "render" && (j.status === "running" || j.status === "queued")));
 
-  useEffect(() => () => useEditor.getState().reset(), [id]);
   // Beim Öffnen den viralsten Clip vorauswählen, damit Upload und Export sofort nutzbar sind
   const autoPicked = useRef<string | null>(null);
   useEffect(() => {
     const list = clips.data;
     if (!list?.length || autoPicked.current === id || useEditor.getState().selectedId) return;
     autoPicked.current = id;
-    const top = [...list].sort((a, b) => b.virality - a.virality)[0];
+    const top = list.find((c) => c.waiting) ?? [...list].sort((a, b) => b.virality - a.virality)[0];
     useEditor.setState({ selectedId: top.id, inPoint: top.start, outPoint: top.end });
   }, [clips.data, id]);
 
@@ -52,6 +52,31 @@ export function EditorPage() {
   useEffect(() => {
     if (selected) useEditor.setState({ settings: { ...DEFAULT_EXPORT, ...useEditor.getState().settings, ...selected.settings } });
   }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Wartender Clip: Änderungen gleich merken, damit „Erstellen“ in der Übersicht sie benutzt
+  const waitingId = selected?.waiting ? selected.id : null;
+  useEffect(() => {
+    if (!waitingId) return;
+    let timer = 0;
+    let latest: ExportSettings | null = null;
+    const save = () => {
+      window.clearTimeout(timer);
+      if (!latest) return;
+      const settings = latest;
+      latest = null;
+      qc.setQueryData<Clip[]>(["clips", id], (old) => old?.map((c) => (c.id === waitingId ? { ...c, settings } : c)));
+      api.updateClip(waitingId, { settings }).then(() => qc.invalidateQueries({ queryKey: ["waiting"] })).catch((e) => toast.error(e));
+    };
+    const off = useEditor.subscribe((s, before) => {
+      if (s.settings === before.settings) return;
+      latest = s.settings;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(save, 400);
+    });
+    return () => { off(); save(); };
+  }, [waitingId, id, qc]);
+  // Erst nach dem Speichern oben zurücksetzen (Aufräumen läuft in dieser Reihenfolge)
+  useEffect(() => () => useEditor.getState().reset(), [id]);
 
   const invalidateClips = () => qc.invalidateQueries({ queryKey: ["clips", id] });
   const createClip = useMutation({

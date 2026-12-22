@@ -179,3 +179,27 @@ test("Neueste Clips: Kanal anlegen und TikTok-Entwürfe", async ({ page }) => {
   await card.getByRole("button", { name: "Kanal entfernen" }).click();
   await expect(card).toHaveCount(0);
 });
+
+test("Wartende Clips: Übersicht und Erstellen", async ({ page }) => {
+  let rows = ["a", "b"].map((id) => ({ id, project_id: id, title: `Clip ${id}`, channel: "marli", duration: 21, clip_created_at: new Date().toISOString(),
+    settings: { aspect: "9:16", captions: "beast" }, thumb_url: "", path: `/p/${id}?tab=export` }));
+  const sent: unknown[] = [];
+  await page.route("**/api/waiting", (r) => r.fulfill({ json: rows }));
+  await page.route("**/api/waiting/export", (r) => {
+    const ids = r.request().postDataJSON().clip_ids as string[] | null;
+    sent.push(ids);
+    const gone = rows.filter((x) => !ids || ids.includes(x.id));
+    rows = rows.filter((x) => !gone.includes(x));
+    return r.fulfill({ status: 202, json: gone });
+  });
+  await page.goto("/live");
+  await expect(page.getByTestId("waiting-clip")).toHaveCount(2);
+  await expect(page.getByTestId("waiting-clip").first()).toContainText("Untertitel Impact");
+  await page.getByRole("button", { name: "Alle 2 erstellen" }).waitFor();
+  await page.screenshot({ path: "/tmp/waiting.png" });
+  await page.getByTestId("waiting-clip").first().getByRole("button", { name: "Erstellen", exact: true }).click();
+  await expect(page.getByTestId("waiting-clip")).toHaveCount(1);
+  await page.getByRole("button", { name: "Clip erstellen" }).click();
+  await expect(page.getByTestId("waiting")).toHaveCount(0);
+  expect(sent).toEqual([["a"], null]);
+});

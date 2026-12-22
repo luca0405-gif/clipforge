@@ -23,6 +23,7 @@ from ..db.session import get_session, session_scope
 from ..feedback import stats as feedback
 from ..jobs.handlers import proxy_path
 from ..jobs.manager import manager
+from ..live import waiting
 from ..live import watcher as watch_mod
 from ..live.recorder import live_manager
 from ..publish.metadata import generate_post
@@ -356,6 +357,10 @@ def update_clip(cid: str, body: schemas.ClipUpdate, s: Session = Depends(get_ses
     c = _get(s, Clip, cid)
     p = _get(s, Project, c.project_id)
     data = body.model_dump(exclude_none=True)
+    if data.pop("waiting", c.waiting) and not c.waiting:
+        waiting.hold(s, c, data.pop("settings", None))
+    elif body.waiting is False:
+        c.waiting = False
     start, end = data.get("start", c.start), data.get("end", c.end)
     _check_range(p, start, end)
     for k, v in data.items():
@@ -433,9 +438,10 @@ def export_clip(cid: str, body: schemas.ExportRequest, s: Session = Depends(get_
     settings = body.model_dump(mode="json")
     settings["quality"] = body.quality or get_settings().quality
     settings["range"] = [c.start, c.end]
-    c.settings = settings
+    title = waiting.title(c) if c.waiting else c.title
+    c.settings, c.waiting = settings, False
     s.add(c)
-    ex = Export(clip_id=c.id, project_id=p.id, title=c.title, aspect=body.aspect, settings=settings,
+    ex = Export(clip_id=c.id, project_id=p.id, title=title, aspect=body.aspect, settings=settings,
                 virality=c.virality, virality_info=c.virality_info)
     s.add(ex)
     s.commit()
@@ -446,6 +452,26 @@ def export_clip(cid: str, body: schemas.ExportRequest, s: Session = Depends(get_
     s.commit()
     s.refresh(ex)
     return ex
+
+
+# ------------------------------------------------------------------------------------------ Wartende Clips
+@router.get("/waiting")
+def list_waiting(s: Session = Depends(get_session)) -> list[dict]:
+    """Geholte Clips, die noch nicht erstellt sind."""
+    return waiting.listing(s)
+
+
+@router.put("/waiting/settings")
+def set_waiting_settings(body: schemas.WaitingSettings, s: Session = Depends(get_session)) -> dict:
+    return {"updated": waiting.apply(s, body.settings.model_dump(mode="json"), body.future)}
+
+
+@router.post("/waiting/export", status_code=202)
+def export_waiting(body: schemas.WaitingExport, s: Session = Depends(get_session)) -> list[Export]:
+    """Wartende Clips mit ihren jeweiligen Einstellungen erstellen."""
+    chosen = [c.id for c, _ in waiting.rows(s) if body.clip_ids is None or c.id in body.clip_ids]
+    return [export_clip(cid, schemas.ExportRequest.model_validate(waiting.usable(_get(s, Clip, cid).settings)), s)
+            for cid in chosen]
 
 
 # ------------------------------------------------------------------------------------------------ Exporte
@@ -633,6 +659,7 @@ def create_watch(body: schemas.WatchCreate, s: Session = Depends(get_session)) -
         drafts.require_account(s, body.tiktok_account_id)
     w = Watch(channel=ch, auto_export=body.auto_export, top_n=body.top_n, min_virality=body.min_virality,
               export_settings=body.export_settings, mode=body.mode, clips_per_day=body.clips_per_day,
+              review=body.review,
               tiktok_account_id=body.tiktok_account_id,
               tiktok_handle=phone.HANDLES.get(ch, "") if body.tiktok_handle is None
               else phone.clean_handle(body.tiktok_handle))

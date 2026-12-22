@@ -10,6 +10,7 @@ from sqlmodel import Session, col, select
 from ..core.config import get_settings
 from ..db.models import Export, Job, Project, TikTokAccount, TikTokVideo, Watch
 from ..db.session import get_session
+from ..live import waiting
 from ..live.recorder import live_manager
 from ..publish.metadata import has_claude_access
 
@@ -72,6 +73,10 @@ def summary(request: Request, limit: int = 6, s: Session = Depends(get_session))
         "jobs": [{"id": j.id, "kind": j.kind, "label": JOB_LABELS.get(j.kind, j.kind), "status": j.status,
                   "progress": j.progress, "stage": j.stage, "project": titles.get(j.project_id, ""),
                   "path": f"/p/{j.project_id}" if j.project_id else "/projects"} for j in jobs],
+        # Geholt, aber noch nicht erstellt: Einstellungen unter path, alle zusammen auf /live
+        "waiting_clips": [{**{k: v for k, v in c.items() if k not in ("settings", "project_id")},
+                           "thumb_url": f"{base}{c['thumb_url']}" if c["thumb_url"].startswith("/") else c["thumb_url"]}
+                          for c in waiting.listing(s)],
         "top_clips": [clip(e) for e in top],
         "latest_clips": [clip(e) for e in latest],
         "connections": {

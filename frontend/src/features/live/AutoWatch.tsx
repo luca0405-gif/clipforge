@@ -61,6 +61,7 @@ function WatchCard({ w, accounts }: { w: Watch; accounts: TikTokAccount[] }) {
           <>
             <div style={{ width: 170 }}><Field label={perDay(w.clips_per_day)}><Slider value={w.clips_per_day} min={1} max={10} step={1} onChange={(clips_per_day) => upd({ clips_per_day })} label="Clips pro Tag" /></Field></div>
             <div className="grow" style={{ minWidth: 220 }}><Field label="Als Entwurf senden an"><AccountSelect value={w.tiktok_account_id} onChange={(tiktok_account_id) => upd({ tiktok_account_id })} accounts={accounts} /></Field></div>
+            <label className="row" style={{ width: "100%" }}><Switch checked={w.review} onChange={(review) => upd({ review })} label="Vor dem Erstellen fragen" />Vor dem Erstellen fragen, damit du die Einstellungen ändern kannst</label>
             <div style={{ minWidth: 180 }}><Field label="TikTok-Name des Streamers"><div className="field"><input key={w.tiktok_handle} defaultValue={w.tiktok_handle} placeholder="@name (optional)"
               onBlur={(e) => { if (e.target.value.replace(/^@/, "") !== w.tiktok_handle) upd({ tiktok_handle: e.target.value }); }} /></div></Field></div>
           </>

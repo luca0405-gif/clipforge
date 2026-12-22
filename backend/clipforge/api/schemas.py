@@ -45,6 +45,7 @@ class ClipUpdate(BaseModel):
     end: float | None = Field(None, gt=0)
     settings: dict[str, Any] | None = None
     post: PostText | None = None
+    waiting: bool | None = None
 
 
 class Rect(BaseModel):
@@ -119,6 +120,7 @@ class WatchCreate(BaseModel):
     export_settings: dict[str, Any] = Field(default_factory=dict)
     mode: Literal["vod", "clips"] = "vod"
     clips_per_day: int = Field(1, ge=1, le=10)
+    review: bool = True
     tiktok_account_id: str = ""
     tiktok_handle: str | None = Field(None, max_length=200)  # None = bekannten Namen eintragen
 
@@ -131,8 +133,18 @@ class WatchUpdate(BaseModel):
     export_settings: dict[str, Any] | None = None
     mode: Literal["vod", "clips"] | None = None
     clips_per_day: int | None = Field(None, ge=1, le=10)
+    review: bool | None = None
     tiktok_account_id: str | None = None
     tiktok_handle: str | None = Field(None, max_length=200)
+
+
+class WaitingSettings(BaseModel):
+    settings: ExportRequest
+    future: bool = False  # auch als Vorgabe für künftige Clips merken
+
+
+class WaitingExport(BaseModel):
+    clip_ids: list[str] | None = None  # None = alle
 
 
 class PublishedAdd(BaseModel):

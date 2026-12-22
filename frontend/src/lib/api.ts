@@ -1,5 +1,5 @@
 import { demoMedia } from "../demo/urls";
-import type { PhoneInfo,
+import type { PhoneInfo, WaitingClip,
   CaptionCatalog,
   CaptionOpts,
   CaptionText,
@@ -69,10 +69,13 @@ export const api = {
 
   clips: (pid: string) => req<Clip[]>("GET", `/projects/${pid}/clips`),
   createClip: (pid: string, c: { title: string; start: number; end: number }) => req<Clip>("POST", `/projects/${pid}/clips`, c),
-  updateClip: (id: string, c: Partial<Pick<Clip, "title" | "start" | "end" | "settings">> & { post?: PostText }) => req<Clip>("PATCH", `/clips/${id}`, c),
+  updateClip: (id: string, c: Partial<Pick<Clip, "title" | "start" | "end" | "settings" | "waiting">> & { post?: PostText }) => req<Clip>("PATCH", `/clips/${id}`, c),
   generatePost: (id: string, ai = true) => req<Clip>("POST", `/clips/${id}/post?ai=${ai}`),
   rescore: (pid: string) => req<Clip[]>("POST", `/projects/${pid}/rescore`),
   deleteClip: (id: string) => req<void>("DELETE", `/clips/${id}`),
+  waiting: () => req<WaitingClip[]>("GET", "/waiting"),
+  applyWaiting: (settings: ExportSettings, future: boolean) => req<{ updated: number }>("PUT", "/waiting/settings", { settings, future }),
+  exportWaiting: (clip_ids?: string[]) => req<Export[]>("POST", "/waiting/export", { clip_ids: clip_ids ?? null }),
   exportClip: (id: string, s: ExportSettings) => req<Export>("POST", `/clips/${id}/export`, s),
 
   exports: (projectId?: string) => req<Export[]>("GET", `/exports${projectId ? `?project_id=${projectId}` : ""}`),
@@ -116,7 +119,7 @@ export const api = {
 
   watches: () => req<Watch[]>("GET", "/watches"),
   addWatch: (w: { channel: string; auto_export: boolean; top_n: number; min_virality: number; export_settings: Partial<ExportSettings>; mode: Watch["mode"]; clips_per_day: number; tiktok_account_id: string }) => req<Watch>("POST", "/watches", w),
-  updateWatch: (id: string, w: Partial<Pick<Watch, "enabled" | "auto_export" | "top_n" | "min_virality" | "export_settings" | "mode" | "clips_per_day" | "tiktok_account_id" | "tiktok_handle">>) => req<Watch>("PATCH", `/watches/${id}`, w),
+  updateWatch: (id: string, w: Partial<Pick<Watch, "enabled" | "auto_export" | "top_n" | "min_virality" | "export_settings" | "mode" | "clips_per_day" | "review" | "tiktok_account_id" | "tiktok_handle">>) => req<Watch>("PATCH", `/watches/${id}`, w),
   deleteWatch: (id: string) => req<void>("DELETE", `/watches/${id}`),
   checkWatch: (id: string) => req<Watch>("POST", `/watches/${id}/check`),
   processLatest: (id: string) => req<{ project_id: string; vod: { id: string; title: string } }>("POST", `/watches/${id}/process-latest`),

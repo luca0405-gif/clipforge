@@ -55,6 +55,7 @@ class Clip(SQLModel, table=True):
     virality_info: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     # Upload-Texte: {title, description, hashtags[], source}
     post: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    waiting: bool = Field(default=False, index=True)  # von „Neueste Clips“ geholt, wartet auf Freigabe zum Erstellen
     # Exporteinstellungen, die zuletzt benutzt wurden
     settings: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=_now)
@@ -115,6 +116,7 @@ class Watch(SQLModel, table=True):
     export_settings: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     mode: str = "vod"  # vod | clips
     clips_per_day: int = 1  # nur „clips“: höchstens so viele Clips in 24 Stunden
+    review: bool = True  # nur „clips“: vor dem Erstellen auf Freigabe warten
     tiktok_account_id: str = ""  # nur „clips“: fertige Clips als Entwurf an dieses Konto senden; leer = nicht senden
     tiktok_handle: str = ""  # TikTok-Name des Streamers ohne @, wird im Beschreibungstext genannt
     # Schon geholte Clips: [{slug, created, picked_at, project_id}]

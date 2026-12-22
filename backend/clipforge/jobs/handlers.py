@@ -267,10 +267,13 @@ def analyze(ctx: JobContext) -> dict:
 
         with session_scope() as s:
             exported = {e.clip_id for e in s.exec(select(Export).where(Export.project_id == project.id)).all()}
+            held = [(c.start, c.end) for c in s.exec(select(Clip).where(Clip.project_id == project.id)).all() if c.waiting]
             for c in s.exec(select(Clip).where(Clip.project_id == project.id, Clip.origin == "auto")).all():
-                if c.id not in exported:
+                if c.id not in exported and not c.waiting:
                     s.delete(c)
             for i, h in enumerate(highlights, 1):
+                if any(abs(a - h.start) < 0.5 and abs(b - h.end) < 0.5 for a, b in held):
+                    continue  # wartet schon auf Freigabe, mit den Einstellungen des Nutzers
                 s.add(Clip(project_id=project.id, title=h.title or f"Highlight {i}", start=h.start, end=h.end,
                            origin="auto", score=h.score, reasons=h.reasons))
             s.flush()
@@ -312,6 +315,7 @@ def analyze(ctx: JobContext) -> dict:
 def auto_export(ctx: JobContext, project_id: str, cfg: dict) -> list[str]:
     """Die viralsten Clips (≥ min_virality, höchstens top_n) mit den gespeicherten Einstellungen rendern."""
     from ..api.schemas import ExportRequest
+    from ..live import waiting
 
     req = ExportRequest.model_validate(cfg.get("settings") or {})
     if req.layout == "split" and not req.facecam:
@@ -321,6 +325,12 @@ def auto_export(ctx: JobContext, project_id: str, cfg: dict) -> list[str]:
         clips = s.exec(select(Clip).where(Clip.project_id == project_id)
                        .order_by(col(Clip.virality).desc())).all()
         chosen = [c for c in clips if c.virality >= float(cfg.get("min_virality", 0))][: int(cfg.get("top_n", 3))]
+        if cfg.get("review"):  # erst Einstellungen ansehen: Clip nur vormerken
+            for c in chosen:
+                if not c.waiting:
+                    waiting.hold(s, c, req.model_dump(mode="json"))
+            s.commit()
+            return []
         for c in chosen:
             settings = req.model_dump(mode="json")
             settings["quality"] = req.quality or get_settings().quality

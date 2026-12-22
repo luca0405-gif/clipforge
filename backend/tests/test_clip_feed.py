@@ -131,7 +131,15 @@ def test_whole_clip_is_cut_and_queued(client, twitch, sample_video, tmp_path, mo
     twitch["24hr"] = [entry("neu", 5, duration=9)]
     w = client.post("/api/watches", json={"channel": "marli", "mode": "clips", "tiktok_account_id": aid, "export_settings": {
         "layout": "crop", "captions": "none", "quality": "fast"}}).json()
+    assert w["review"]
     client.post(f"/api/watches/{w['id']}/check")
+    wait_job(client, lambda js: any(j["status"] == "error" or (j["kind"] == "analyze" and j["status"] == "done") for j in js))
+    # Erst Einstellungen ansehen: nichts wird von selbst erstellt, der Clip wartet mit den Vorgaben des Kanals
+    assert client.get("/api/exports").json() == []
+    held = client.get("/api/waiting").json()
+    assert [(x["title"], x["channel"], x["settings"]["quality"]) for x in held] == [("Titel neu", "Marli", "fast")], held
+    assert client.get("/api/dashboard/summary").json()["waiting_clips"][0]["path"] == f"/p/{held[0]['project_id']}?tab=export"
+    assert len(client.post("/api/waiting/export", json={}).json()) == 1 and client.get("/api/waiting").json() == []
     wait_job(client, lambda js: any(j["status"] == "error" or (j["kind"] == "render" and j["status"] == "done") for j in js))
     ex = client.get("/api/exports").json()
     assert len(ex) == 1 and ex[0]["status"] == "done", ex[0]["error"]
