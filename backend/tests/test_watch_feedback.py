@@ -95,3 +95,18 @@ def test_settings_secret_masked(client):
     client.put("/api/settings", json={"anthropic_api_key": got})  # maskierter Wert überschreibt nicht
     from clipforge.core.config import get_settings
     assert get_settings().anthropic_api_key == "sk-ant-test-123456"
+
+
+@pytest.mark.parametrize("raw, want", [
+    ("DaveNite Fortnite Cup", "DaveNite Fortnite Cup"),
+    ("STATEMENT GEGEN ANNI THE DUCK!", "STATEMENT GEGEN ANNI THE DUCK!"),
+    ("PADEL TURNIER 🎾🎾 HARDYBOYZ 🏆", "PADEL TURNIER HARDYBOYZ"),
+    ("Statement zu Panne... - !insta !dna !prime", "Statement zu Panne..."),
+    ("Coach ist back!🔥 | Du musst den Käse legen! | !dc", "Coach ist back!"),
+    ("d", "Neuer Clip von marli"), ("..", "Neuer Clip von marli"),
+])
+def test_twitch_clip_keeps_its_title(raw, want):
+    post = local_post({"title": raw, "channel": "marli", "platform": "twitch", "kind": "clip",
+                       "meta": {"categories": ["Fortnite"]}}, {"start": 0, "end": 5},
+                      [{"start": 0, "end": 5, "text": "Digga fuck fuck, was ist das?!"}])
+    assert post["title"] == want and post["hashtags"][:2] == ["marli", "Fortnite"] and "Fuck" not in post["hashtags"]

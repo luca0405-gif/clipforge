@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 from sqlmodel import col, select
 
-from ..analysis import ai_select
+from ..analysis import ai_select, vocab
 from ..analysis import signals as sig
 from ..analysis.audio import analyze_audio
 from ..analysis.audio_events import detect_events
@@ -190,7 +190,7 @@ def analyze(ctx: JobContext) -> dict:
                 part = pdir / "transcript.partial.json"
                 stage = "Transkription wird fortgesetzt" if part.exists() else "Transkription (Whisper)"
                 res = transcribe(src, dur, on_progress=ctx.sub(0.02, 0.6, stage), check_cancel=ctx.check_cancel,
-                                 partial=part)
+                                 partial=part, language=vocab.language_for(project.channel) or None)
                 tfile.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
                 segments = res["segments"]
             _save_project(project.id, has_transcript=True)

@@ -99,3 +99,20 @@ def test_second_pass_uses_list_and_survives_failure(client, monkeypatch, tmp_pat
         out = pipeline._range_transcript(proj, clip, ctx, 0, 1, device="cpu", model="large-v3")
         assert out[0]["words"][2]["word"] == want
     assert calls[0] is None and "Kony" in calls[1] and len(calls) == 4
+
+
+def test_known_channels_are_german(client, monkeypatch):
+    import json
+
+    import clipforge.render.pipeline as pipeline
+    from clipforge.core.paths import project_dir
+    from clipforge.db.models import Clip, Project
+
+    used = []
+    monkeypatch.setattr(pipeline, "_range_transcript", lambda *a, **kw: used.append(kw["language"]) or [])
+    for channel in ("NiklasWilson", "someone"):
+        p = Project(id=channel, url="u", platform="twitch", kind="clip", channel=channel)
+        (project_dir(p.id) / "transcript.json").write_text(json.dumps(
+            {"device": "vulkan", "model": "large-v3-turbo", "language": "en", "segments": []}))
+        pipeline._clip_transcript(p, Clip(project_id=p.id, start=0, end=9), None, 0, 1)
+    assert used == ["de", "en"]

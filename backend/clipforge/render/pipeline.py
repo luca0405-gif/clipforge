@@ -182,7 +182,7 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
         if data.get("device") != "vulkan" and (project.kind != "clip" or data.get("model") == PRECISE_MODEL):
             return data["segments"]
         try:
-            lang = data.get("language") or ""
+            lang = vocab.language_for(project.channel) or data.get("language") or ""
             if not lang:
                 # Ältere GPU-Transkripte ohne Sprache: einmal übers ganze Video bestimmen und merken
                 src = pdir / "proxy.mp4" if (pdir / "proxy.mp4").exists() else Path(project.url)

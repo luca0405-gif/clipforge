@@ -61,6 +61,7 @@ Clip- und Stream-Titeln, dazu deutschen Twitch-Slang („Crashout“, „Digga�
 zweimal: einmal ohne und einmal mit Liste. Es gilt der Text ohne Liste; daraus ersetzt werden nur Wörter, die an derselben
 Stelle ähnlich klingen und unsicher erkannt wurden. So kann die Liste keine Wörter hinzufügen, die niemand gesagt hat. Die
 genaue Erkennung dauert dadurch etwa doppelt so lange.
+Die Sprache steht für diese Kanäle fest auf Deutsch, damit Clips mit englischen Sätzen nicht übersetzt werden.
 
 Korrigierst du im Editor ein verhörtes Wort, merkt sich ClipForge die richtige Schreibweise für diesen Kanal
 (`learned_words.json` im Datenordner, höchstens 30 je Kanal). Die festen Listen stehen in `backend/clipforge/analysis/vocab.py`.
@@ -215,6 +216,7 @@ Nach dem Posten trägt ClipForge den Link beim Export ein, sofern TikTok ihn lie
 ### Upload-Texte (Titel, Beschreibung, Hashtags)
 
 - **Mit Claude** (empfohlen): Ist ein Anthropic-Zugang vorhanden (`ANTHROPIC_API_KEY` als Umgebungsvariable, `ant auth login` oder Schlüssel in den Einstellungen), schreibt Claude (`claude-opus-5-5`, strukturierte JSON-Ausgabe) Titel, Beschreibung und 5–8 Hashtags aus Transkript, Kanal, Kategorie und den Stärken laut Viralitäts-Score.
+- **Twitch-Clips lokal**: der Name des Clips als Titel, sofern er brauchbar ist (sonst „Neuer Clip von …“), Hashtags aus Kanal, Kategorie und Plattform.
 - **Lokal** (ohne Netz/Kosten): Titel aus der stärksten Aussage (Ausruf/Frage bevorzugt), Beschreibung aus den ersten Sätzen plus Kanal, Hashtags aus Kanal, Kategorie, Schlagwörtern und Plattform.
 - Fällt Claude aus, wird automatisch lokal erzeugt (mit Hinweis). Der Schlüssel wird in der Oberfläche nur maskiert angezeigt.
 

@@ -136,7 +136,7 @@ def test_whole_clip_is_cut_and_queued(client, twitch, sample_video, tmp_path, mo
     assert (ex[0]["width"], ex[0]["height"]) == (1080, 1920) and abs(ex[0]["duration"] - 9) < 0.3
     d = client.get("/api/tiktok/drafts").json()
     assert [(x["status"], x["channel"], x["account"]) for x in d] == [("waiting", "marli", "kanal")]
-    assert "Was war das denn bitte?" in d[0]["text"] and "#" in d[0]["text"]
+    assert "Titel neu" in d[0]["text"] and "#" in d[0]["text"]
     # Korrigiert neu exportiert: ersetzt die wartende Fassung
     client.post(f"/api/clips/{ex[0]['clip_id']}/export", json={"layout": "crop", "captions": "none", "quality": "fast"})
     wait_job(client, lambda js: sum(j["kind"] == "render" and j["status"] in ("done", "error") for j in js) == 2)

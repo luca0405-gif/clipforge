@@ -69,7 +69,7 @@ def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], Non
     if device == "vulkan":
         try:
             return _transcribe_vulkan(src, duration, model_name, on_progress=on_progress,
-                                      check_cancel=check_cancel, partial=partial)
+                                      check_cancel=check_cancel, partial=partial, language=language)
         except ClipError as e:
             if get_settings().whisper_device != "auto":
                 raise
@@ -183,9 +183,10 @@ def _write_partial(partial: Path | None, key: str, lang: str | None, segments: l
 
 def _transcribe_vulkan(src: Path, duration: float, model_name: str, *,
                        on_progress: Callable[[float], None] | None,
-                       check_cancel: Callable[[], None] | None, partial: Path | None) -> dict:
+                       check_cancel: Callable[[], None] | None, partial: Path | None,
+                       language: str | None = None) -> dict:
     key = f"{model_name}@vulkan"
-    lang = get_settings().whisper_language or None
+    lang = get_settings().whisper_language or language or None
     done, prev_lang = _load_partial(partial, key)
     lang = lang or prev_lang
     offset = float(done[-1]["end"]) if done else 0.0

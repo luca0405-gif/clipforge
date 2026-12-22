@@ -48,6 +48,11 @@ def _channel(name: str) -> str:
     return ALIASES.get(key, key)
 
 
+def language_for(channel: str) -> str:
+    """Feste Sprache bekannter Kanäle. Bei 30 s Ton mit englischen Sätzen rät Whisper sonst Englisch und übersetzt."""
+    return "de" if _channel(channel) in CHANNELS else ""
+
+
 def _norm(word: str) -> str:
     return re.sub(r"[^\w]", "", word.lower())
 
