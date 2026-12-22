@@ -19,6 +19,7 @@ SAME_MOMENT = timedelta(minutes=3)  # Zuschauer clippen dieselbe Szene oft mehrf
 SETTLED = timedelta(minutes=5)
 MIN_ECHOES, MAX_ECHOES = 2, 4  # so viele weitere Clips muss eine Szene mindestens haben
 IDEAL_SECONDS = 30.0
+FEW_CLIPS = 20  # so kurze Listen werden ganz geprüft, dort clippt kaum jemand dieselbe Szene
 SEEN_LIMIT = 300
 
 
@@ -87,7 +88,7 @@ def pick(clips: list[FeedClip], seen: list[dict], n: int, now: datetime | None =
     # Große Kanäle haben ständig ein paar Clips nebeneinander: dort zählen nur überdurchschnittliche Szenen.
     # Mittelwert je Szene, nicht je Clip, sonst zählen große Szenen mehrfach
     usual = sum(n / (n + 1) for n in counts.values()) / max(1e-9, sum(1 / (n + 1) for n in counts.values()))
-    least = min(MAX_ECHOES, max(MIN_ECHOES, round(usual)))
+    least = min(MAX_ECHOES, max(MIN_ECHOES, round(usual))) if len(clips) > FEW_CLIPS else 0
     ranked = sorted(clips, key=lambda c: (-counts[c.slug], abs(c.duration - IDEAL_SECONDS) > 15, -c.created.timestamp()))
     out: list[tuple[FeedClip, int]] = []
     for c in ranked:

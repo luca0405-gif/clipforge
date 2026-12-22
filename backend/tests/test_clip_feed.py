@@ -76,6 +76,8 @@ def test_pick_prefers_scenes_many_viewers_clipped(client, twitch):
     clips = clip_feed.newest_clips("marli")
     # Aufrufe zählen nicht, einzelne Clips fallen weg, die laufende Szene wird noch nicht genommen
     assert [(c.slug, n) for c, n in clip_feed.pick(clips, [], 5)] == [("lustig", 5), ("gut", 3)]
+    # Kleiner Kanal: alle kommen in die Prüfung, der Inhalt entscheidet
+    assert [c.slug for c, _ in clip_feed.pick([c for c in clips if c.slug in ("einzeln", "gut")], [], 5)] == ["einzeln", "gut"]
     seen = [{"slug": "lustig-2", "created": (NOW - timedelta(minutes=600)).isoformat()}]
     assert [c.slug for c, _ in clip_feed.pick(clips, seen, 5)] == ["gut"]  # dieselbe Szene nicht noch einmal
 
