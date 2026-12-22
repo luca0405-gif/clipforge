@@ -238,10 +238,10 @@ Nach dem Posten trägt ClipForge den Link beim Export ein, sofern TikTok ihn lie
 
 | Layout | Beschreibung |
 |---|---|
-| Auto | folgt dem Hauptgesicht mit ruhiger Kameraführung (Totzone + Glättung) |
+| Blur (Standard) | ganzes Bild in der Mitte, darüber und darunter dasselbe Video unscharf; Untertitel stehen in der freien Fläche unter dem Bild |
+| Gesicht | folgt dem Hauptgesicht mit ruhiger Kameraführung (Totzone + Glättung) |
 | Crop | fester Ausschnitt, im Player ziehbar |
 | Facecam | Facecam oben, Gameplay unten; Facecam automatisch erkennen oder Rechteck ziehen |
-| Blur | ganzes Bild auf unscharfem Hintergrund |
 | Fit | ganzes Bild mit Balken |
 
 ### Untertitel-Stile

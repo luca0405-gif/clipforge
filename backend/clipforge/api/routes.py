@@ -102,7 +102,7 @@ def caption_styles() -> dict:
 
 @router.get("/caption-preview")
 def caption_preview(style: str = DEFAULT_STYLE, opts: str = "", anim: str = "auto", glass: str = "dark",
-                    aspect: str = "9:16", clip: str | None = None, tile: bool = False,
+                    aspect: str = "9:16", layout: str = "crop", clip: str | None = None, tile: bool = False,
                     s: Session = Depends(get_session)) -> Response:
     """Standbild des Stils in echter Render-Darstellung (libass + Glas), optional auf einem Bild aus dem Clip.
 
@@ -110,7 +110,7 @@ def caption_preview(style: str = DEFAULT_STYLE, opts: str = "", anim: str = "aut
     """
     try:
         body = schemas.CaptionPreview(captions=style, caption_opts=json.loads(opts) if opts else None,
-                                      word_anim=anim, glass_mode=glass, aspect=aspect, clip_id=clip)
+                                      word_anim=anim, glass_mode=glass, aspect=aspect, clip_id=clip, layout=layout)
     except ValueError as e:
         raise ClipError(ErrorCode.INVALID_RANGE, "Ungültige Vorschau-Parameter.", detail=str(e)) from e
     bg = None
@@ -119,7 +119,7 @@ def caption_preview(style: str = DEFAULT_STYLE, opts: str = "", anim: str = "aut
         bg = _preview_background(c, _get(s, Project, c.project_id))
     img = render_preview(body.captions, body.caption_opts.model_dump() if body.caption_opts else None,
                          body.word_anim, body.glass_mode, body.aspect, bg,
-                         get_settings().data_dir / "cache" / "caption-previews", tile=tile)
+                         get_settings().data_dir / "cache" / "caption-previews", tile=tile, layout=body.layout)
     return Response(img, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 

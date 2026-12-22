@@ -81,6 +81,7 @@ class LayoutSpec:
     facecam_ratio: float = 0.4  # Anteil der Höhe für die Facecam (split)
     facecam_top: bool = True
     track: list[dict] = field(default_factory=list)  # Keyframes [{t, cx, cy}]
+    fps: float = 60.0  # Bildrate der Quelle: so oft bewegt sich der Ausschnitt beim Verfolgen
 
 
 def video_chain(spec: LayoutSpec, src_w: int, src_h: int, ow: int, oh: int, src_label: str,
@@ -112,7 +113,7 @@ def video_chain(spec: LayoutSpec, src_w: int, src_h: int, ow: int, oh: int, src_
 
     if spec.layout == "track":
         w, h, x, y = _cover_crop(sw, sh, ow, oh, spec.focus_x, spec.focus_y)
-        cmds = _track_cmds(spec.track, sw, sh, w, h) if spec.track else None
+        cmds = _track_cmds(spec.track, sw, sh, w, h, min(60.0, spec.fps)) if spec.track else None
         return (f"{pre}sendcmd=f=track.cmd,crop@trk={w}:{h}:{x}:{y},scale={ow}:{oh}:{sc},setsar=1{out_label}"
                 if cmds else f"{pre}crop={w}:{h}:{x}:{y},scale={ow}:{oh}:{sc},setsar=1{out_label}"), cmds
 
@@ -134,29 +135,29 @@ def video_chain(spec: LayoutSpec, src_w: int, src_h: int, ow: int, oh: int, src_
             f"{top}{bottom}vstack=inputs=2,setsar=1{out_label}", None)
 
 
-def _track_cmds(track: list[dict], sw: int, sh: int, w: int, h: int, rate: float = 12.0) -> str:
+def _track_cmds(track: list[dict], sw: int, sh: int, w: int, h: int, rate: float = 60.0) -> str:
     """Interpoliert Gesichts-Keyframes zu sendcmd-Befehlen für crop@trk (x/y)."""
     if not track:
         return ""
     keys = sorted(track, key=lambda k: k["t"])
     end = keys[-1]["t"]
     lines = []
-    t = 0.0
     j = 0
-    while t <= end + 1e-6:
-        while j + 1 < len(keys) and keys[j + 1]["t"] <= t:
+    for i in range(int(end * rate + 1e-6) + 1):
+        t = i / rate
+        while j + 1 < len(keys) and keys[j + 1]["t"] <= t + 1e-6:
             j += 1
         a = keys[j]
         b = keys[j + 1] if j + 1 < len(keys) else a
         span = max(1e-6, b["t"] - a["t"])
         k = min(1.0, max(0.0, (t - a["t"]) / span)) if b is not a else 0.0
-        k = k * k * (3 - 2 * k)  # weiche Kurve
+        if abs(b["cx"] - a["cx"]) + abs(b["cy"] - a["cy"]) > 0.2:
+            k = 0.0  # Szenenwechsel: zum Zeitpunkt der nächsten Marke springen, nicht reißschwenken
         cx = a["cx"] + (b["cx"] - a["cx"]) * k
         cy = a["cy"] + (b["cy"] - a["cy"]) * k
         x = int(min(max(cx * sw - w / 2, 0), sw - w))
         y = int(min(max(cy * sh - h * 0.42, 0), sh - h))  # Gesicht leicht über der Mitte
         lines.append(f"{t:.3f} crop@trk x {x}, crop@trk y {y};")
-        t += 1 / rate
     return "\n".join(lines) + "\n"
 
 

@@ -77,11 +77,12 @@ class CaptionPreview(BaseModel):
     glass_mode: Literal["dark", "light"] = "dark"
     aspect: Literal["16:9", "9:16", "1:1", "4:5"] = "9:16"
     clip_id: str | None = None
+    layout: Literal["fit", "blur", "crop", "track", "split"] = "crop"
 
 
 class ExportRequest(BaseModel):
     aspect: Literal["16:9", "9:16", "1:1", "4:5"] = "9:16"
-    layout: Literal["fit", "blur", "crop", "track", "split"] = "crop"
+    layout: Literal["fit", "blur", "crop", "track", "split"] = "blur"  # ganzes Bild, Hintergrund unscharf
     captions: str = Field(DEFAULT_STYLE, pattern=r"^[a-z]+$")  # Preset-ID aus /caption-styles oder "none"
     caption_opts: CaptionOpts | None = None
     glass_mode: Literal["dark", "light"] = "dark"

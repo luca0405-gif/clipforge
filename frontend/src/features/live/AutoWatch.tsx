@@ -101,7 +101,7 @@ export function AutoWatch() {
   const add = useMutation({
     mutationFn: () => api.addWatch({ channel, auto_export: autoExport, top_n: topN, min_virality: minV,
       mode, clips_per_day: daily, tiktok_account_id: mode === "clips" ? account : "",
-      export_settings: { ...DEFAULT_EXPORT, aspect, layout: aspect === "16:9" ? "fit" : "track" } }),
+      export_settings: { ...DEFAULT_EXPORT, aspect, layout: aspect === "16:9" ? "fit" : "blur" } }),
     onSuccess: (w) => { setChannel(""); toast.success(`${w.channel} wird beobachtet`, w.mode === "clips" ? "Die neuesten Clips werden ab jetzt automatisch geholt und geschnitten." : "Nach jedem Stream werden die viralsten Momente geclippt."); qc.invalidateQueries({ queryKey: ["watches"] }); },
   });
   return (

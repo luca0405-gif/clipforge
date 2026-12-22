@@ -14,10 +14,10 @@ import { CaptionTextEditor } from "./CaptionTextEditor";
 import { useEditor } from "./store";
 
 const LAYOUTS: { id: ExportSettings["layout"]; label: string; icon: ReactNode; hint: string }[] = [
-  { id: "track", label: "Auto", icon: <LayoutIcon kind="track" />, hint: "Folgt automatisch dem Gesicht" },
+  { id: "blur", label: "Blur", icon: <LayoutIcon kind="blur" />, hint: "Ganzes Bild, unscharfer Hintergrund" },
+  { id: "track", label: "Gesicht", icon: <LayoutIcon kind="track" />, hint: "Folgt automatisch dem Gesicht" },
   { id: "crop", label: "Crop", icon: <LayoutIcon kind="crop" />, hint: "Fester Ausschnitt – im Player ziehen" },
   { id: "split", label: "Facecam", icon: <LayoutIcon kind="split" />, hint: "Facecam oben, Gameplay unten" },
-  { id: "blur", label: "Blur", icon: <LayoutIcon kind="blur" />, hint: "Ganzes Bild, unscharfer Hintergrund" },
   { id: "fit", label: "Fit", icon: <LayoutIcon kind="fit" />, hint: "Ganzes Bild mit Balken" },
 ];
 

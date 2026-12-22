@@ -325,6 +325,24 @@ def build_srt(groups: list[dict]) -> str:
     return "\n".join(out)
 
 
+def text_lines(groups: list[dict], style: CaptionStyle, width: int) -> int:
+    """Geschätzte Zeilenzahl der längsten Gruppe (1 oder 2)."""
+    longest = max((sum(len(w["word"]) + 1 for w in g["words"]) for g in groups), default=0)
+    cw = FONTS[style.font].width if style.font in FONTS else 0.41
+    return 2 if longest * width * style.size_ratio * cw * (1.15 if style.uppercase else 1.0) > width * 0.84 else 1
+
+
+def below_picture(style: CaptionStyle, groups: list[dict], width: int, height: int, src_ratio: float) -> CaptionStyle:
+    """Untertitel in die freie Fläche unter dem ganzen Bild setzen (Blur und Fit), damit sie nichts verdecken.
+    Ist dort kein Platz, bleibt die Position des Stils."""
+    size = width * style.size_ratio
+    picture_bottom = (height + min(height, width / src_ratio)) / 2
+    bottom = picture_bottom + size * ((0.65 if style.glass or style.box else 0.4) + 1.22 * text_lines(groups, style, width))
+    if bottom > height * 0.86:  # darunter liegen in TikTok Name und Beschreibung
+        return style
+    return replace(style, margin_v_ratio=1 - bottom / height)
+
+
 def glass_box(groups: list[dict], style: CaptionStyle, width: int, height: int) -> dict | None:
     """Geometrie der Glas-Pille: feste Größe für alle Gruppen (ruhiges Bild), sichtbar nur während Text läuft."""
     if not style.glass or not groups:

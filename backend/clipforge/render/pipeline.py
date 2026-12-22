@@ -21,7 +21,7 @@ from ..sources.url_parser import parse_source
 from ..sources.ytdlp import resolve_streams
 from ..system.binaries import NO_WINDOW, available_filters, ffmpeg_path, ffprobe_path, pick_encoder
 from . import builder
-from .captions import build_ass, build_srt, glass_box, group_words, resolve_style
+from .captions import below_picture, build_ass, build_srt, glass_box, group_words, resolve_style
 
 if TYPE_CHECKING:
     from ..db.models import Clip, Export, Project
@@ -287,6 +287,11 @@ def _checkpoint(work: Path, name: str, key: Any, fn: Callable[[], Any]) -> Any:
     return value
 
 
+def _content_ratio(spec: builder.LayoutSpec, sw: int, sh: int) -> float:
+    r = builder.Rect.of(spec.content)
+    return r.w * sw / max(1.0, r.h * sh)
+
+
 def _fps_value(s: str) -> float:
     n, _, d = s.partition("/")
     return float(n) / float(d or 1)
@@ -315,10 +320,11 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
         pdir = project_dir(project.id)
         tsrc = pdir / "proxy.mp4" if (pdir / "proxy.mp4").exists() else Path(project.url)
         pinfo = probe(tsrc)
-        tr = _checkpoint(work, "track", [clip.start, clip.end], lambda: track_faces(
+        tr = _checkpoint(work, "track", [clip.start, clip.end, 2], lambda: track_faces(
                          tsrc, clip.start, clip.end, pinfo["width"], pinfo["height"],
                          on_progress=ctx.sub(0.04, 0.15, "Gesichter werden verfolgt"), check_cancel=ctx.check_cancel))
         spec.track = tr["keyframes"]
+        spec.fps = float(src.get("fps") or 30)
 
     # Untertitel
     style = resolve_style(settings)
@@ -329,6 +335,8 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
         segments = _checkpoint(work, "transcript", [clip.start, clip.end, 3, cap.stat().st_mtime if cap.exists() else 0],
                                lambda: _clip_transcript(project, clip, ctx, 0.15, 0.3))
         groups = group_words(segments, clip.start, clip.end, style)
+        if spec.layout in ("blur", "fit") and (settings.get("caption_opts") or {}).get("position") is None:
+            style = below_picture(style, groups, ow, oh, _content_ratio(spec, sw, sh))
         if groups:
             gbox = glass_box(groups, style, ow, oh)
             (work / "captions.ass").write_text(
