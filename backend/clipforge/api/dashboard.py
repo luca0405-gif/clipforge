@@ -52,10 +52,14 @@ def summary(request: Request, limit: int = 6, s: Session = Depends(get_session))
     top = s.exec(done.order_by(col(Export.virality).desc(), col(Export.created_at).desc()).limit(limit)).all()
     latest = s.exec(done.order_by(col(Export.created_at).desc()).limit(limit)).all()
     ids = {x.project_id for x in (*jobs, *top, *latest)}
-    titles = dict(s.exec(select(Project.id, Project.title).where(col(Project.id).in_(ids))).all())
+    projects = {p.id: p for p in s.exec(select(Project).where(col(Project.id).in_(ids))).all()}
+    titles = {pid: p.title for pid, p in projects.items()}
 
     def clip(e: Export) -> dict:
+        p = projects.get(e.project_id)
         return {"id": e.id, "title": e.title, "project": titles.get(e.project_id, ""), "virality": round(e.virality),
+                "channel": p.channel if p else "",
+                "clip_created_at": p.meta.get("clip_created_at") if p else None,  # Zeitpunkt auf Twitch
                 "aspect": e.aspect, "duration": e.duration, "created_at": e.created_at,
                 "thumb_url": f"{base}/api/exports/{e.id}/thumb" if e.thumb_path else "",
                 "video_url": f"{base}/api/exports/{e.id}/file", "published": len(e.published), "path": "/library"}
