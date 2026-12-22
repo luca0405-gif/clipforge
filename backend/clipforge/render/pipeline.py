@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -18,7 +19,7 @@ from ..core.paths import export_dir, fonts_dir, project_dir
 from ..sources.media import check_disk, probe, run_ffmpeg
 from ..sources.url_parser import parse_source
 from ..sources.ytdlp import resolve_streams
-from ..system.binaries import NO_WINDOW, available_filters, ffmpeg_path, pick_encoder
+from ..system.binaries import NO_WINDOW, available_filters, ffmpeg_path, ffprobe_path, pick_encoder
 from . import builder
 from .captions import build_ass, build_srt, glass_box, group_words, resolve_style
 
@@ -51,8 +52,33 @@ def resolve_inputs(project: Project) -> dict:
     ref = parse_source(project.url)
     res = resolve_streams(ref, get_settings().export_max_height)
     if not res.get("width") or not res.get("height"):
-        res["width"], res["height"] = project.width or 1920, project.height or 1080
+        res["width"], res["height"] = _source_size(project, res)
     return res
+
+
+def _source_size(project: Project, res: dict) -> tuple[int, int]:
+    """Bildgröße, wenn yt-dlp sie nicht kennt (Twitch-Clips: nur die Höhe). Eine falsche Breite verschiebt den Ausschnitt."""
+    inp = next((i for i in res["inputs"] if i.get("has_video")), None)
+    if inp:
+        args = [ffprobe_path(), "-v", "error"]
+        if not inp.get("local") and inp.get("headers"):
+            args += ["-headers", "".join(f"{k}: {v}\r\n" for k, v in inp["headers"].items())]
+        args += ["-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", inp["url"]]
+        try:
+            out = subprocess.run(args, capture_output=True, text=True, timeout=60, creationflags=NO_WINDOW).stdout
+            w, h = (int(x) for x in out.strip().splitlines()[0].split("x")[:2])
+            if w > 0 and h > 0:
+                return w, h
+        except (subprocess.TimeoutExpired, OSError, ValueError, IndexError):
+            log.warning("Größe der Quelle nicht lesbar, nutze das Seitenverhältnis der Vorschau")
+    height = res.get("height") or project.height or 1080
+    if project.width and project.height:
+        return round(project.width / project.height * height), height
+    try:
+        info = probe(project_dir(project.id) / "proxy.mp4")
+        return round(info["width"] / info["height"] * height / 2) * 2, height
+    except (ClipError, OSError, ZeroDivisionError):
+        return round(height * 16 / 9), height
 
 
 def _measure_loudness(inp: dict, start: float, duration: float, ctx: JobContext) -> dict | None:
@@ -114,6 +140,17 @@ def cap_word_times(segments: list[dict]) -> list[dict]:
         if words:
             seg["end"] = max(w["end"] for w in words)
     return segments
+
+
+def drop_ellipses(segments: list[dict]) -> list[dict]:
+    """Auslassungspunkte entfernen, die Whisper bei Pausen setzt („...Potatoes...“)."""
+    out = []
+    for seg in segments:
+        words = [{**w, "word": re.sub(r"^(\s*)(?:\.{2,}|…)+|(?:\.{2,}|…)+$", r"\1", w["word"])} for w in seg.get("words") or []]
+        words = [w for w in words if w["word"].strip()]
+        if words:
+            out.append({**seg, "words": words, "text": "".join(w["word"] for w in words).strip()})
+    return out
 
 
 def _split_words(words: list[dict]) -> list[dict]:
@@ -233,7 +270,7 @@ def _range_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: fl
         for w in seg["words"]:
             w["start"] += s0
             w["end"] += s0
-    return cap_word_times(res["segments"])
+    return cap_word_times(drop_ellipses(res["segments"]))
 
 
 def _checkpoint(work: Path, name: str, key: Any, fn: Callable[[], Any]) -> Any:

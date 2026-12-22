@@ -76,3 +76,33 @@ def test_virality_audience_and_spoken_hook():
     base = score_clip(82, 108, curve, None, None)
     rich = score_clip(82, 108, curve, aud, [{"start": 82, "end": 104, "text": "", "words": words}])
     assert rich["score"] > base["score"] and "audience" in rich["parts"] and "speech" in rich["parts"]
+
+
+def test_source_size_when_ytdlp_knows_only_height(client, tmp_path, monkeypatch):
+    """Twitch-Clip in 2560×1440: yt-dlp nennt nur die Höhe, früher wurde mit 1920×1440 gerechnet."""
+    import subprocess
+
+    import clipforge.render.pipeline as pipeline
+    from clipforge.db.models import Project
+
+    f = tmp_path / "s.mp4"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=s=2560x1440:d=0.2:r=10", str(f)], check=True)
+    p = Project(url="https://clips.twitch.tv/Abc", platform="twitch", kind="clip", height=1440)
+    res = {"inputs": [{"url": str(f), "headers": {}, "has_video": True}], "width": None, "height": 1440}
+    monkeypatch.setattr(pipeline, "parse_source", lambda u: None)
+    monkeypatch.setattr(pipeline, "resolve_streams", lambda *a: dict(res))
+    r = pipeline.resolve_inputs(p)
+    assert (r["width"], r["height"]) == (2560, 1440)
+    res["inputs"][0]["url"] = str(tmp_path / "fehlt.mp4")  # nicht lesbar: 16:9 aus der Höhe
+    r = pipeline.resolve_inputs(p)
+    assert (r["width"], r["height"]) == (2560, 1440)
+
+
+def test_ellipses_are_dropped():
+    from clipforge.render.pipeline import drop_ellipses
+
+    ws = [" ...Potatoes...", " ...", " gut.", " Na…", " z.B."]
+    seg = {"start": 0, "end": 5, "text": "x", "words": [{"start": i, "end": i + 1, "word": w} for i, w in enumerate(ws)]}
+    out = drop_ellipses([seg, {"start": 5, "end": 6, "text": "...", "words": [{"start": 5, "end": 6, "word": " ..."}]}])
+    assert [w["word"] for w in out[0]["words"]] == [" Potatoes", " gut.", " Na", " z.B."] and len(out) == 1
+    assert out[0]["text"] == "Potatoes gut. Na z.B."
