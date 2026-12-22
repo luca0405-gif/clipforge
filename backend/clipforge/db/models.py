@@ -119,7 +119,7 @@ class Watch(SQLModel, table=True):
     review: bool = True  # nur „clips“: vor dem Erstellen auf Freigabe warten
     tiktok_account_id: str = ""  # nur „clips“: fertige Clips als Entwurf an dieses Konto senden; leer = nicht senden
     tiktok_handle: str = ""  # TikTok-Name des Streamers ohne @, wird im Beschreibungstext genannt
-    # Schon geholte Clips: [{slug, created, picked_at, project_id}]
+    # Schon geholte Clips: [{slug, created, picked_at, project_id, echoes, state: checking|chosen|weak|failed|known}]
     seen_clips: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     status: str = "idle"  # idle | live | waiting_vod | processing | error
     is_live: bool = False

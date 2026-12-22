@@ -21,7 +21,7 @@ from ..sources.url_parser import parse_source
 from ..sources.ytdlp import resolve_streams
 from ..system.binaries import NO_WINDOW, available_filters, ffmpeg_path, ffprobe_path, pick_encoder
 from . import builder
-from .captions import below_picture, build_ass, build_srt, glass_box, group_words, resolve_style
+from .captions import below_picture, build_ass, build_headline, build_srt, glass_box, group_words, resolve_style
 
 if TYPE_CHECKING:
     from ..db.models import Clip, Export, Project
@@ -345,9 +345,13 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
             srt = work / "captions.srt"
             srt.write_text(build_srt(groups), encoding="utf-8")
             export.srt_path = str(srt)
-        fonts = work / "fonts"
-        if not fonts.exists():
-            shutil.copytree(fonts_dir(), fonts, ignore=shutil.ignore_patterns("*.txt"))
+    headline = str(settings.get("headline") or "").strip()
+    if headline:
+        top = (oh - min(oh, ow / _content_ratio(spec, sw, sh))) / 2 if spec.layout in ("blur", "fit") else None
+        (work / "headline.ass").write_text(build_headline(headline, ow, oh, top), encoding="utf-8")
+    fonts = work / "fonts"
+    if (style or headline) and not fonts.exists():
+        shutil.copytree(fonts_dir(), fonts, ignore=shutil.ignore_patterns("*.txt"))
 
     # ffmpeg-Eingaben
     args: list[str] = []
@@ -394,6 +398,8 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
     fps = float(src.get("fps") or 30)
     out_fps = builder.output_fps(fps)
     post = []
+    if headline:
+        post.append("subtitles=headline.ass:fontsdir=fonts")
     if groups:
         post.append("subtitles=captions.ass:fontsdir=fonts")
     post.append(f"fps={out_fps}")  # konstante Bildrate (Twitch-VODs sind teils variabel)

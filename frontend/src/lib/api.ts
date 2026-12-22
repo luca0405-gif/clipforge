@@ -85,12 +85,13 @@ export const api = {
   exportFile: (id: string, download = false) => (DEMO ? demoMedia.exportFile(id) : `/api/exports/${id}/file${download ? "?download=true" : ""}`),
   exportThumb: (id: string) => (DEMO ? demoMedia.exportThumb(id) : `/api/exports/${id}/thumb`),
   captionStyles: () => req<CaptionCatalog>("GET", "/caption-styles"),
-  captionPreview: (p: { style: string; opts?: CaptionOpts | null; anim?: string; glass?: string; aspect?: string; layout?: string; clip?: string | null; tile?: boolean }) => {
+  captionPreview: (p: { style: string; opts?: CaptionOpts | null; anim?: string; glass?: string; aspect?: string; layout?: string; headline?: string; clip?: string | null; tile?: boolean }) => {
     if (DEMO) return demoMedia.captionPreview(p);
     const q = new URLSearchParams({ style: p.style, anim: p.anim ?? "auto", glass: p.glass ?? "dark", aspect: p.aspect ?? "9:16" });
     const opts = Object.fromEntries(Object.entries(p.opts ?? {}).filter(([, v]) => v !== undefined && v !== null));
     if (Object.keys(opts).length) q.set("opts", JSON.stringify(opts));
     if (p.layout) q.set("layout", p.layout);
+    if (p.headline?.trim()) q.set("headline", p.headline);
     if (p.clip) q.set("clip", p.clip);
     if (p.tile) q.set("tile", "true");
     return `/api/caption-preview?${q}`;

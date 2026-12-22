@@ -16,6 +16,9 @@ DAY = timedelta(days=1)
 MAX_CLIPS = 1000  # pro Abruf
 MIN_SECONDS = 5.0
 SAME_MOMENT = timedelta(minutes=3)  # Zuschauer clippen dieselbe Szene oft mehrfach kurz hintereinander
+SETTLED = timedelta(minutes=5)
+MIN_ECHOES, MAX_ECHOES = 2, 4  # so viele weitere Clips muss eine Szene mindestens haben
+IDEAL_SECONDS = 30.0
 SEEN_LIMIT = 300
 
 
@@ -62,19 +65,38 @@ def newest_clips(channel: str) -> list[FeedClip]:
     return sorted(clips, key=lambda c: c.created, reverse=True)
 
 
-def pick(clips: list[FeedClip], seen: list[dict], n: int) -> list[FeedClip]:
-    """Die n neuesten Clips, die nach dem zuletzt geholten entstanden sind und nicht dieselbe Szene zeigen."""
+def echoes(clip: FeedClip, clips: list[FeedClip]) -> int:
+    """Wie viele weitere Clips Zuschauer von derselben Szene gemacht haben: ein Zeichen, dass dort etwas passiert ist."""
+    return sum(1 for c in clips if c.slug != clip.slug and abs(c.created - clip.created) < SAME_MOMENT)
+
+
+def scene_titles(clip: FeedClip, clips: list[FeedClip]) -> list[str]:
+    """Namen aller Clips dieser Szene, der eigene zuerst."""
+    return [clip.title, *(c.title for c in clips if c.slug != clip.slug and abs(c.created - clip.created) < SAME_MOMENT)]
+
+
+def pick(clips: list[FeedClip], seen: list[dict], n: int, now: datetime | None = None) -> list[tuple[FeedClip, int]]:
+    """Bis zu n Clips zum Prüfen: die am häufigsten geclippten Szenen zuerst, bei Gleichstand die neueste.
+
+    Je Szene nur ein Clip. Szenen, die für den Kanal nicht auffallen, bleiben weg; Aufrufe zählen nicht.
+    """
+    now = now or datetime.now(UTC)
     slugs = {x["slug"] for x in seen}
     times = [datetime.fromisoformat(x["created"]) for x in seen]
-    last = max(times, default=None)
-    out: list[FeedClip] = []
-    for c in clips:
+    counts = {c.slug: echoes(c, clips) for c in clips}
+    # Große Kanäle haben ständig ein paar Clips nebeneinander: dort zählen nur überdurchschnittliche Szenen.
+    # Mittelwert je Szene, nicht je Clip, sonst zählen große Szenen mehrfach
+    usual = sum(n / (n + 1) for n in counts.values()) / max(1e-9, sum(1 / (n + 1) for n in counts.values()))
+    least = min(MAX_ECHOES, max(MIN_ECHOES, round(usual)))
+    ranked = sorted(clips, key=lambda c: (-counts[c.slug], abs(c.duration - IDEAL_SECONDS) > 15, -c.created.timestamp()))
+    out: list[tuple[FeedClip, int]] = []
+    for c in ranked:
         if len(out) >= n:
             break
-        if last and c.created <= last:
+        if counts[c.slug] < least or now - c.created < SETTLED:  # die Szene kann gerade noch geclippt werden
             continue
         if c.slug in slugs or c.duration < MIN_SECONDS or any(abs(c.created - t) < SAME_MOMENT for t in times):
             continue
-        out.append(c)
+        out.append((c, counts[c.slug]))
         times.append(c.created)
     return out

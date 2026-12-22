@@ -86,6 +86,7 @@ export type ExportSettings = {
   resolution: "1080" | "2160";
   sharpen: boolean;
   encoder_mode: "auto" | "gpu" | "cpu";
+  headline: string;
 };
 
 export type ViralityFactor = {
@@ -156,7 +157,7 @@ export type Clip = {
 /** Automatisch geholter Clip, der auf Freigabe zum Erstellen wartet. */
 export type WaitingClip = {
   id: string; project_id: string; title: string; channel: string; duration: number; clip_created_at: string | null;
-  settings: Partial<ExportSettings>; thumb_url: string; path: string;
+  settings: Partial<ExportSettings>; reasons: string[]; thumb_url: string; path: string;
 };
 
 export type Export = {
@@ -232,7 +233,7 @@ export type Watch = {
   review: boolean;
   tiktok_account_id: string;
   tiktok_handle: string;
-  seen_clips: { slug: string; created: string; picked_at: string; project_id: string }[];
+  seen_clips: { slug: string; created: string; picked_at: string; project_id: string; state?: string }[];
   status: "idle" | "live" | "waiting_vod" | "processing" | "error";
   is_live: boolean;
   live_title: string;

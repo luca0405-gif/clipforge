@@ -50,7 +50,7 @@ export function EditorPage() {
 
   // Exporteinstellungen des gewählten Clips übernehmen
   useEffect(() => {
-    if (selected) useEditor.setState({ settings: { ...DEFAULT_EXPORT, ...useEditor.getState().settings, ...selected.settings } });
+    if (selected) useEditor.setState({ settings: { ...DEFAULT_EXPORT, ...useEditor.getState().settings, headline: "", ...selected.settings } });
   }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Wartender Clip: Änderungen gleich merken, damit „Erstellen“ in der Übersicht sie benutzt

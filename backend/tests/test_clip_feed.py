@@ -1,3 +1,4 @@
+import json
 import shutil
 from datetime import UTC, datetime, timedelta
 
@@ -5,10 +6,12 @@ import pytest
 from conftest import wait_job
 from sqlmodel import select
 
+from clipforge.analysis import clip_quality
 from clipforge.core.errors import ClipError, ErrorCode
-from clipforge.db.models import Export, Project, TikTokAccount, TikTokDraft, Watch
+from clipforge.core.paths import project_dir
+from clipforge.db.models import Clip, Export, Project, TikTokAccount, TikTokDraft, Watch
 from clipforge.db.session import session_scope
-from clipforge.live import clip_feed, watcher
+from clipforge.live import clip_choice, clip_feed, watcher
 from clipforge.social import drafts, tiktok
 
 NOW = datetime.now(UTC).replace(microsecond=0)
@@ -62,36 +65,102 @@ def test_newest_first_regardless_of_views(client, twitch):
     assert clip_feed.newest_clips("marli") == []
 
 
-def test_pick_skips_seen_short_and_same_moment(client, twitch):
-    twitch["24hr"] = [entry("a", 10), entry("a-nochmal", 11), entry("kurz", 30, duration=3), entry("b", 60), entry("c", 90)]
+def scene(slug, minutes_ago, others, **kw):
+    """Ein Clip und weitere Clips anderer Zuschauer von derselben Szene."""
+    return [entry(slug, minutes_ago, **kw), *(entry(f"{slug}-{i}", minutes_ago, duration=60) for i in range(others))]
+
+
+def test_pick_prefers_scenes_many_viewers_clipped(client, twitch):
+    twitch["24hr"] = [entry("einzeln", 20, 90000), *scene("lustig", 600, 5), *scene("gut", 60, 3), *scene("jetzt", 1, 6),
+                      entry("kurz", 300, duration=3), entry("kurz2", 300, duration=3), entry("kurz3", 300, duration=3)]
     clips = clip_feed.newest_clips("marli")
-    assert [c.slug for c in clip_feed.pick(clips, [], 2)] == ["a", "b"]
-    seen = [{"slug": "a", "created": clips[0].created.isoformat()}]
-    assert clip_feed.pick(clips, seen, 5) == []  # b und c sind älter als der zuletzt geholte
-    seen = [{"slug": "c", "created": clips[-1].created.isoformat()}]
-    assert [c.slug for c in clip_feed.pick(clips, seen, 5)] == ["a", "b"]
+    # Aufrufe zählen nicht, einzelne Clips fallen weg, die laufende Szene wird noch nicht genommen
+    assert [(c.slug, n) for c, n in clip_feed.pick(clips, [], 5)] == [("lustig", 5), ("gut", 3)]
+    seen = [{"slug": "lustig-2", "created": (NOW - timedelta(minutes=600)).isoformat()}]
+    assert [c.slug for c, _ in clip_feed.pick(clips, seen, 5)] == ["gut"]  # dieselbe Szene nicht noch einmal
 
 
-def test_daily_limit_and_no_duplicates(client, twitch, submitted):
-    twitch["24hr"] = [entry("viral", 600, 90000), entry("neu", 5)]
+def test_checks_more_than_needed_and_no_duplicates(client, twitch, submitted):
+    twitch["24hr"] = [*scene("a", 600, 5), *scene("b", 60, 4), *scene("c", 90, 3)]
     w = client.post("/api/watches", json={"channel": "marli", "mode": "clips", "clips_per_day": 1}).json()
     r = client.post(f"/api/watches/{w['id']}/check").json()
-    assert r["status"] == "idle" and [x["slug"] for x in r["seen_clips"]] == ["neu"]
+    assert r["status"] == "idle" and [(x["slug"], x["state"]) for x in r["seen_clips"]] == [("a", "checking"), ("b", "checking")]
     kind, pid, payload = submitted[0]
-    assert kind == "ingest" and payload["analyze_options"]["whole_clip"]
-    assert client.get(f"/api/projects/{pid}").json()["url"] == "https://clips.twitch.tv/neu"
-    twitch["24hr"].append(entry("neuer", 1))
+    assert kind == "ingest" and payload["analyze_options"]["whole_clip"] and payload["analyze_options"]["choose"]
+    assert client.get(f"/api/projects/{pid}").json()["url"] == "https://clips.twitch.tv/a"
     calls = twitch["calls"]
     client.post(f"/api/watches/{w['id']}/check")
-    assert len(submitted) == 1 and twitch["calls"] == calls  # Kontingent verbraucht: gar nicht erst abfragen
-    # Import fehlgeschlagen: zählt nicht, der neueste Clip rückt nach
+    assert len(submitted) == 2 and twitch["calls"] == calls  # erst die laufende Prüfung abwarten
+
+
+def analyzed(pid, loud, text, laughs=0):
+    """Ergebnis einer Analyse nachstellen."""
+    d = project_dir(pid)
+    n = len(loud)
+    words = [{"start": i * n / 60, "end": i * n / 60 + 0.3, "word": w} for i, w in enumerate((text.split() * 60)[:60])] if text else []
+    (d / "audio.json").write_text(json.dumps({"loudness": loud}))
+    (d / "transcript.json").write_text(json.dumps({"segments": [{"start": 0, "end": n, "text": text, "words": words}] if text else []}))
+    ev = [0.0] * n
+    for i in range(laughs):
+        ev[2 + 4 * i] = 0.9
+    (d / "audio_events.json").write_text(json.dumps({"laugh": ev}))
     with session_scope() as s:
         p = s.get(Project, pid)
+        p.status, p.duration = "analyzed", n
+        s.add(p)
+        s.add(Clip(project_id=pid, title=p.title, start=0, end=n, origin="auto"))
+        s.commit()
+
+
+def test_best_clip_is_proposed_and_dull_ones_dropped(client, twitch, submitted):
+    twitch["24hr"] = [*scene("still", 600, 8), *scene("lustig", 60, 4)]
+    w = client.post("/api/watches", json={"channel": "marli", "mode": "clips", "clips_per_day": 1, "export_settings": {"captions": "beast"}}).json()
+    client.post(f"/api/watches/{w['id']}/check")
+    still, funny = (j[1] for j in submitted)
+    analyzed(still, [-25.0] * 8 + [-80.0] * 14 + [-25.0] * 8, "")
+    assert clip_choice.settle(w["id"]) == []  # der andere wird noch geprüft
+    analyzed(funny, [-80.0] * 6 + [-28.0] * 20 + [-15.0] * 4, "", laughs=5)
+    assert clip_choice.settle(w["id"]) == [funny]
+    held = client.get("/api/waiting").json()
+    assert [(x["project_id"], x["settings"]["layout"], x["settings"]["captions"]) for x in held] == [(funny, "blur", "beast")]
+    assert held[0]["reasons"][0] == "4 weitere Clips derselben Szene"
+    assert held[0]["duration"] == 24.5  # stiller Anfang abgeschnitten
+    assert [x["state"] for x in client.get("/api/watches").json()[0]["seen_clips"]] == ["weak", "chosen"]
+    # Kontingent verbraucht, auf Wunsch trotzdem ein weiterer
+    twitch["24hr"] += scene("neu", 200, 5)
+    client.post(f"/api/watches/{w['id']}/check")
+    assert len(submitted) == 2
+    client.post(f"/api/watches/{w['id']}/check?extra=true")
+    assert len(submitted) == 3
+    analyzed(submitted[2][1], [-25.0] * 29 + [-12.0], "das ist so krass gewesen", laughs=4)
+    assert clip_choice.settle(w["id"]) == [submitted[2][1]]
+
+
+def test_failed_import_does_not_block(client, twitch, submitted):
+    twitch["24hr"] = [*scene("a", 600, 5), *scene("b", 60, 4)]
+    w = client.post("/api/watches", json={"channel": "marli", "mode": "clips"}).json()
+    client.post(f"/api/watches/{w['id']}/check")
+    with session_scope() as s:
+        p = s.get(Project, submitted[0][1])
         p.status = "error"
         s.add(p)
         s.commit()
-    client.post(f"/api/watches/{w['id']}/check")
-    assert [client.get(f"/api/projects/{j[1]}").json()["source_id"] for j in submitted] == ["neu", "neuer"]
+    analyzed(submitted[1][1], [-25.0] * 29 + [-12.0], "das ist so krass gewesen", laughs=4)
+    assert clip_choice.settle(w["id"]) == [submitted[1][1]]
+
+
+def test_quality_rejects_silence_and_trims_edges(tmp_path):
+    def rate(loud, echoes=5, words=()):
+        (tmp_path / "audio.json").write_text(json.dumps({"loudness": loud}))
+        (tmp_path / "transcript.json").write_text(json.dumps({"segments": [{"start": a, "end": b, "text": "so", "words": [
+            {"start": a, "end": b, "word": "so"}]} for a, b in words]}))
+        return clip_quality.rate(tmp_path, len(loud), echoes)
+
+    assert not rate([-25.0] * 20 + [-80.0] * 9 + [-25.0] * 20)["keep"]
+    assert not rate([-25.0] * 30, echoes=0)["keep"]
+    r = rate([-80.0] * 10 + [-25.0] * 15 + [-14.0] * 5)
+    assert r["keep"] and r["start"] == 9.5 and r["end"] == 30
+    assert rate([-80.0] * 10 + [-25.0] * 20, words=[(1, 2)])["start"] == 0  # leise Sprache ist keine Stille
 
 
 def test_scheduled_polls_are_throttled_and_errors_shown(client, twitch, submitted, monkeypatch):
@@ -128,7 +197,8 @@ def test_whole_clip_is_cut_and_queued(client, twitch, sample_video, tmp_path, mo
     monkeypatch.setattr(h, "transcribe", lambda *_, **__: {"language": "de", "segments": [
         {"start": 1, "end": 3, "text": "Was war das denn bitte?", "words": []}]})
     aid = add_account()
-    twitch["24hr"] = [entry("neu", 5, duration=9)]
+    twitch["24hr"] = scene("neu", 6, 6, duration=9)
+    monkeypatch.setattr(clip_quality, "MIN_SCORE", 0.0)  # Testton hat keine Reaktionen
     w = client.post("/api/watches", json={"channel": "marli", "mode": "clips", "tiktok_account_id": aid, "export_settings": {
         "layout": "crop", "captions": "none", "quality": "fast"}}).json()
     assert w["review"]
@@ -138,6 +208,7 @@ def test_whole_clip_is_cut_and_queued(client, twitch, sample_video, tmp_path, mo
     assert client.get("/api/exports").json() == []
     held = client.get("/api/waiting").json()
     assert [(x["title"], x["channel"], x["settings"]["quality"]) for x in held] == [("Titel neu", "Marli", "fast")], held
+    client.patch(f"/api/clips/{held[0]['id']}", json={"settings": {**held[0]["settings"], "layout": "blur", "headline": "Kurzer Test"}})
     assert client.get("/api/dashboard/summary").json()["waiting_clips"][0]["path"] == f"/p/{held[0]['project_id']}?tab=export"
     assert len(client.post("/api/waiting/export", json={}).json()) == 1 and client.get("/api/waiting").json() == []
     wait_job(client, lambda js: any(j["status"] == "error" or (j["kind"] == "render" and j["status"] == "done") for j in js))

@@ -16,7 +16,7 @@ from ..core.errors import ClipError, ErrorCode
 from ..core.paths import fonts_dir
 from ..system.binaries import NO_WINDOW, ffmpeg_path
 from . import builder
-from .captions import STYLES, below_picture, build_ass, customize, glass_box, group_words
+from .captions import STYLES, below_picture, build_ass, build_headline, customize, glass_box, group_words
 
 SAMPLE = "Das war der krasseste Moment im ganzen Stream"
 WORD_DUR = 0.32
@@ -35,11 +35,12 @@ def cache_key(params: dict) -> str:
 
 def render_preview(style_id: str, opts: dict | None, animation: str = "auto", glass_mode: str = "dark",
                    aspect: str = "9:16", background: Path | None = None, cache_dir: Path | None = None,
-                   tile: bool = False, layout: str = "crop") -> bytes:
+                   tile: bool = False, layout: str = "crop",
+                   headline: str = "") -> bytes:
     """tile=True liefert nur einen Streifen um die Textzeile (für die Stil-Galerie)."""
     if style_id not in STYLES:
         raise ClipError(ErrorCode.INVALID_RANGE, f"Unbekannter Untertitel-Stil {style_id}")
-    params = {"s": style_id, "o": opts, "a": animation, "g": glass_mode, "r": aspect, "t": tile, "l": layout,
+    params = {"s": style_id, "o": opts, "a": animation, "g": glass_mode, "r": aspect, "t": tile, "l": layout, "h": headline,
               "b": [str(background), background.stat().st_mtime] if background and background.exists() else None}
     out = cache_dir / f"{cache_key(params)}.jpg" if cache_dir else None
     if out and out.exists():
@@ -86,6 +87,11 @@ def render_preview(style_id: str, opts: dict | None, animation: str = "auto", gl
                 center = box["y"] + box["h"] / 2
             y0 = int(min(max(0, center - band / 2), h - band))
             crop = f",crop={w}:{band}:0:{y0}"
+        if headline.strip() and not tile:
+            top = (h - min(h, w * 9 / 16)) / 2 if whole else None
+            (work / "h.ass").write_text(build_headline(headline, w, h, top), encoding="utf-8")
+            graph.append(f"{last}subtitles=h.ass:fontsdir=fonts[hl]")
+            last = "[hl]"
         graph.append(f"{last}subtitles=c.ass:fontsdir=fonts{crop},format=yuvj420p[v]")
         cmd = [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", *args, "-filter_complex", ";".join(graph),
                "-map", "[v]", "-ss", f"{t:.2f}", "-frames:v", "1", "-q:v", "3", "p.jpg"]

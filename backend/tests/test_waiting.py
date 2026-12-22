@@ -4,6 +4,7 @@ import pytest
 from clipforge.db.models import Clip, Project, Watch
 from clipforge.db.session import session_scope
 from clipforge.jobs import handlers
+from clipforge.live import waiting
 
 
 @pytest.fixture
@@ -18,8 +19,9 @@ def held(client, monkeypatch):
                           meta={"watch_id": "w", "clip_created_at": f"2026-12-22T1{'ab'.index(i)}:00:00+00:00"}))
             s.add(Clip(id=f"c{i}", project_id=i, title="roh", post={"title": f"Titel {i}"}, start=0, end=20, origin="auto"))
         s.commit()
-    for i in "ab":
-        assert handlers.auto_export(None, i, {"top_n": 1, "settings": {"captions": "beast"}, "review": True}) == []
+        for i in "ab":
+            waiting.hold(s, s.get(Clip, f"c{i}"))
+        s.commit()
     return submitted
 
 
@@ -51,10 +53,10 @@ def test_facecam_layout_without_area_falls_back(client, held):
     assert len(client.post("/api/waiting/export", json={}).json()) == 2
 
 
-def test_without_review_exports_directly(client, held):
+def test_auto_export_starts_job(client, held):
     ctx = type("C", (), {"submit": lambda *a, **k: "job"})()
     with session_scope() as s:
         s.add(Project(id="d", channel="marli", url="x", platform="twitch", kind="clip", title="d", duration=5))
         s.add(Clip(id="cd", project_id="d", start=0, end=5))
         s.commit()
-    assert len(handlers.auto_export(ctx, "d", {"top_n": 1, "settings": {}, "review": False})) == 1
+    assert len(handlers.auto_export(ctx, "d", {"top_n": 1, "settings": {}})) == 1

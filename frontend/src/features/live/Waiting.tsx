@@ -31,14 +31,15 @@ export function Waiting() {
         <Clock size={18} style={{ color: "var(--accent)" }} /><h2 className="grow">Neue Clips warten auf dich</h2>
         <Button variant="primary" onClick={() => run.mutate(undefined)} disabled={run.isPending}><Rocket />{rows.length === 1 ? "Clip erstellen" : `Alle ${rows.length} erstellen`}</Button>
       </div>
-      <p className="muted" style={{ margin: 0, fontSize: "var(--text-sm)" }}>Erstellt wird erst, wenn du es startest. Unter „Einstellungen“ änderst du Untertitel, Format und Ausschnitt und kannst sie dort für alle wartenden Clips übernehmen.</p>
+      <p className="muted" style={{ margin: 0, fontSize: "var(--text-sm)" }}>Erstellt wird erst, wenn du es startest. Unter „Einstellungen“ änderst du Überschrift, Untertitel und Format und kannst sie dort für alle wartenden Clips übernehmen.</p>
       <AnimatePresence initial={false}>
         {rows.map((c) => (
           <motion.div key={c.id} layout className="draft-row" {...m.list} data-testid="waiting-clip">
             {c.thumb_url ? <img src={c.thumb_url} alt="" loading="lazy" referrerPolicy="no-referrer" style={{ width: 96, height: 54 }} /> : <span className="draft-thumb" />}
             <div className="col grow" style={{ gap: 4, minWidth: 0 }}>
-              <strong className="draft-title">{c.title}</strong>
+              <strong className="draft-title">{c.settings.headline || c.title}</strong>
               <span className="subtle" style={{ fontSize: "var(--text-xs)" }}>{c.channel}{c.clip_created_at && ` · ${fmtRelative(c.clip_created_at)}`} · {fmtTime(c.duration)} · {c.settings.aspect} · {label(c.settings.captions)}</span>
+              {c.reasons.length > 0 && <span className="muted" style={{ fontSize: "var(--text-xs)" }}>{c.reasons.join(" · ")}</span>}
             </div>
             <div className="row">
               <Button size="sm" onClick={() => nav(c.path)}><SlidersHorizontal />Einstellungen</Button>

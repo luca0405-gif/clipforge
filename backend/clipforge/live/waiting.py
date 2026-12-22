@@ -7,7 +7,7 @@ from ..api.schemas import ExportRequest
 from ..db.models import Clip, Project, Watch
 
 # Hängen vom Bild des einzelnen Clips ab und werden deshalb nicht auf andere übertragen
-PER_CLIP = {"focus_x", "focus_y", "content", "facecam", "range"}
+PER_CLIP = {"focus_x", "focus_y", "content", "facecam", "range", "headline"}
 
 
 def usable(settings: dict) -> dict:
@@ -42,6 +42,7 @@ def title(c: Clip) -> str:
 def listing(s: Session) -> list[dict]:
     return [{"id": c.id, "project_id": p.id, "title": title(c), "channel": p.channel, "duration": c.end - c.start,
              "clip_created_at": p.meta.get("clip_created_at"), "settings": c.settings,
+             "reasons": (p.meta.get("choice") or {}).get("reasons") or [],
              "thumb_url": p.thumbnail or (f"/api/projects/{p.id}/thumb" if p.has_proxy else ""),
              "path": f"/p/{p.id}?tab=export"} for c, p in rows(s)]
 

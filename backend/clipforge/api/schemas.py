@@ -78,6 +78,7 @@ class CaptionPreview(BaseModel):
     aspect: Literal["16:9", "9:16", "1:1", "4:5"] = "9:16"
     clip_id: str | None = None
     layout: Literal["fit", "blur", "crop", "track", "split"] = "crop"
+    headline: str = Field("", max_length=40)
 
 
 class ExportRequest(BaseModel):
@@ -101,6 +102,7 @@ class ExportRequest(BaseModel):
     facecam: Rect | None = None
     facecam_ratio: float = Field(0.4, ge=0.2, le=0.6)
     facecam_top: bool = True
+    headline: str = Field("", max_length=40)  # 2–3 Wörter über dem Bild, leer = keine
 
 
 class LiveStart(BaseModel):

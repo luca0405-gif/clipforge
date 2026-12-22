@@ -46,7 +46,7 @@ function WatchCard({ w, accounts }: { w: Watch; accounts: TikTokAccount[] }) {
   });
   const del = useMutation({ mutationFn: () => api.deleteWatch(w.id), onSuccess: () => qc.invalidateQueries({ queryKey: ["watches"] }) });
   const clips = w.mode === "clips";
-  const today = w.seen_clips.filter((x) => Date.now() - Date.parse(x.picked_at) < DAY).length;
+  const today = w.seen_clips.filter((x) => (x.state ?? "chosen") === "chosen" && Date.now() - Date.parse(x.picked_at) < DAY).length;
   const status = clips ? (w.status === "error" ? STATUS.error : `Neueste Clips, ${today} in den letzten 24 Std. geholt`) : w.is_live && w.live_title ? w.live_title : STATUS[w.status];
   return (
     <motion.div layout className="watch-card glass refract" {...m.list} data-testid="watch-card">
@@ -109,7 +109,7 @@ export function AutoWatch() {
       <div className="row"><Eye size={18} style={{ color: "var(--accent)" }} /><h2>Auto-Watch</h2></div>
       <p className="muted" style={{ margin: 0, fontSize: "var(--text-sm)" }}>
         {mode === "clips"
-          ? "ClipForge holt laufend die neuesten Twitch-Clips eines Kanals, auch solche mit wenigen Aufrufen, schneidet sie mit Untertiteln fertig und legt sie auf Wunsch als Entwurf in dein TikTok-Postfach. Gepostet wird erst, wenn du dort auf Posten tippst."
+          ? "ClipForge sucht unter den Twitch-Clips der letzten 24 Stunden die Szenen, die mehrere Zuschauer geclippt haben, auch mit wenigen Aufrufen, und lässt langweilige weg. Vor dem Erstellen kannst du die Einstellungen ändern. Fertige Clips landen auf Wunsch als Entwurf in dein TikTok-Postfach. Gepostet wird erst, wenn du dort auf Posten tippst."
           : "ClipForge beobachtet Twitch-Kanäle. Endet ein Stream, wird das VOD automatisch geladen, mit Chat, Audio und Transkript analysiert und die viralsten Clips mit Titel, Beschreibung und Hashtags exportiert."}
       </p>
       <Segmented value={mode} onChange={setMode} label="Was holen?" options={[{ value: "clips", label: "Neueste Clips" }, { value: "vod", label: "Ganze Streams" }]} />

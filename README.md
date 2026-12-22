@@ -194,11 +194,11 @@ Unter **Live → Auto-Watch** Kanäle hinzufügen. ClipForge prüft sie alle 2 M
 
 ### Neueste Clips automatisch (Twitch → TikTok-Entwurf)
 
-Unter **Live → Auto-Watch** „Neueste Clips“ wählen und Kanäle hinzufügen. ClipForge fragt alle 10 Minuten die Clip-Liste des Kanals ab (anonym) und nimmt die **zuletzt erstellten** Clips, egal wie viele Aufrufe sie haben. Der ganze Clip wird mit Untertiteln, Titel und Hashtags im Wunschformat exportiert.
+Unter **Live → Auto-Watch** „Neueste Clips“ wählen und Kanäle hinzufügen. ClipForge fragt alle 10 Minuten die Clip-Liste des Kanals ab (anonym) und sucht unter den Clips der letzten 24 Stunden die Szenen, die **mehrere Zuschauer geclippt** haben (weitere Clips innerhalb von 3 Minuten). Aufrufe zählen nicht. Doppelt so viele wie nötig werden geprüft: Reaktionen im Ton, Sprechtempo, Stille. Die besten werden vorgeschlagen, schwache weggelassen; findet sich nichts, kommt von dem Kanal nichts. Stiller Anfang und stilles Ende werden abgeschnitten. Der ganze Clip wird mit Untertiteln, Titel und Hashtags im Wunschformat exportiert.
 
 - **Erst Einstellungen, dann erstellen** (Standard): Geholte Clips werden analysiert und warten dann unter **Live → Neue Clips warten auf dich**. „Einstellungen“ öffnet den Editor im Reiter Export, vorbelegt mit den Vorgaben des Kanals. Änderungen werden für den Clip gemerkt und lassen sich für alle wartenden (und künftige) Clips übernehmen; Ausschnitt und Facecam-Bereich bleiben je Clip. Erstellt wird mit „Erstellen“ oder „Alle erstellen“. Abschaltbar je Kanal mit „Vor dem Erstellen fragen“. Schnittstelle: `GET /api/waiting`, `PUT /api/waiting/settings`, `POST /api/waiting/export`; im Dashboard-Überblick `waiting_clips`.
 
-- **Clips pro Tag** begrenzt je Kanal, wie viele in 24 Stunden geholt werden (Standard 1). Geholt werden nur Clips aus den letzten 24 Stunden, die neuer sind als der zuletzt geholte. Gibt es keinen, holt ClipForge nichts.
+- **Clips pro Tag** begrenzt je Kanal, wie viele in 24 Stunden geholt werden (Standard 1). Geprüfte und weggelassene Clips zählen nicht mit.
 - Kein Clip wird doppelt geholt. Clips, die im Abstand von unter 3 Minuten entstanden sind, gelten als dieselbe Szene. Clips unter 5 Sekunden werden übersprungen.
 - **Als Entwurf senden an** (optional) legt fertige Clips ins Postfach des gewählten TikTok-Kontos. Gepostet wird erst in der TikTok-App von Hand. Ohne Auswahl bleibt der Clip nur in der Bibliothek.
 
@@ -243,6 +243,10 @@ Nach dem Posten trägt ClipForge den Link beim Export ein, sofern TikTok ihn lie
 | Crop | fester Ausschnitt, im Player ziehbar |
 | Facecam | Facecam oben, Gameplay unten; Facecam automatisch erkennen oder Rechteck ziehen |
 | Fit | ganzes Bild mit Balken |
+
+### Überschrift
+
+Zwei bis drei Wörter stehen die ganze Zeit über dem Bild (schwarz auf weiß, Export-Tab „Überschrift“, leer = keine). Für vorgeschlagene Clips ist sie vorbelegt: mit Claude aus dem Transkript, ohne Zugang aus den Namen, die Zuschauer den Clips derselben Szene gegeben haben, sonst Streamer und auffälligstes Hauptwort. Die lokalen Vorschläge treffen den Inhalt nur manchmal, deshalb vor dem Erstellen ansehen.
 
 ### Untertitel-Stile
 

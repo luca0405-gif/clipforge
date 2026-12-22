@@ -127,6 +127,13 @@ export function ExportPanel({ project, clip }: { project: Project; clip: Clip | 
         </AnimatePresence>
       </div>
 
+      <div className="opt-group">
+        <span className="eyebrow">Überschrift</span>
+        <div className="field"><input value={settings.headline} maxLength={40} onChange={(e) => setSettings({ headline: e.target.value })}
+          placeholder="2 bis 3 Wörter, leer = keine" aria-label="Überschrift" data-testid="headline" /></div>
+        <span className="subtle" style={{ fontSize: "var(--text-2xs)" }}>Steht das ganze Video über dem Bild.</span>
+      </div>
+
       <CaptionPanel project={project} clip={clip} />
       {clip && settings.captions !== "none" && <CaptionTextEditor clip={clip} />}
 

@@ -19,6 +19,7 @@ export const DEFAULT_EXPORT: ExportSettings = {
   resolution: "1080",
   sharpen: true,
   encoder_mode: "auto",
+  headline: "",
 };
 
 type EditorState = {

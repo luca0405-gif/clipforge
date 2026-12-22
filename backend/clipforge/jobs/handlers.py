@@ -306,6 +306,10 @@ def analyze(ctx: JobContext) -> dict:
         if opts.get("auto_export"):
             ctx.progress(0.99, "Beste Clips werden exportiert")
             auto_export(ctx, project.id, opts["auto_export"])
+        if opts.get("choose"):
+            from ..live import clip_choice
+
+            clip_choice.settle(opts.get("watch_id", ""))
     except BaseException:
         _save_project(project.id, status="ready")
         raise
@@ -315,7 +319,6 @@ def analyze(ctx: JobContext) -> dict:
 def auto_export(ctx: JobContext, project_id: str, cfg: dict) -> list[str]:
     """Die viralsten Clips (≥ min_virality, höchstens top_n) mit den gespeicherten Einstellungen rendern."""
     from ..api.schemas import ExportRequest
-    from ..live import waiting
 
     req = ExportRequest.model_validate(cfg.get("settings") or {})
     if req.layout == "split" and not req.facecam:
@@ -325,12 +328,6 @@ def auto_export(ctx: JobContext, project_id: str, cfg: dict) -> list[str]:
         clips = s.exec(select(Clip).where(Clip.project_id == project_id)
                        .order_by(col(Clip.virality).desc())).all()
         chosen = [c for c in clips if c.virality >= float(cfg.get("min_virality", 0))][: int(cfg.get("top_n", 3))]
-        if cfg.get("review"):  # erst Einstellungen ansehen: Clip nur vormerken
-            for c in chosen:
-                if not c.waiting:
-                    waiting.hold(s, c, req.model_dump(mode="json"))
-            s.commit()
-            return []
         for c in chosen:
             settings = req.model_dump(mode="json")
             settings["quality"] = req.quality or get_settings().quality

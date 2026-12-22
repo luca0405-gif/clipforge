@@ -8,6 +8,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, replace
 
+from ..core.paths import fonts_dir
+from . import fontmetrics
+
 # Farben im ASS-Format &HAABBGGRR (AA: 00 = deckend)
 WHITE = "&H00FFFFFF"
 BLACK = "&H00000000"
@@ -323,6 +326,60 @@ def build_srt(groups: list[dict]) -> str:
     for i, g in enumerate(groups, 1):
         out.append(f"{i}\n{ts(g['start'])} --> {ts(g['end'])}\n{' '.join(w['word'] for w in g['words'])}\n")
     return "\n".join(out)
+
+
+def build_headline(text: str, width: int, height: int, picture_top: float | None) -> str:
+    """Feste Überschrift über die ganze Länge: schwarze Schrift auf weißer, runder Fläche, klar anders als Untertitel.
+
+    picture_top: Oberkante des ganzen Bilds (Blur, Fit); die Überschrift steht direkt darüber. Sonst oben im Bild,
+    unterhalb der Leiste von TikTok.
+    """
+    m = fontmetrics.load(fonts_dir() / "Anton-Regular.ttf")
+    words = _esc(text).upper().split()
+    size, room = width * 0.115, width * 0.78
+    lines = [" ".join(words)]
+    if m.width(lines[0]) * size > room and len(words) > 1:  # zwei möglichst gleich lange Zeilen
+        cut = min(range(1, len(words)), key=lambda i: max(m.width(" ".join(words[:i])), m.width(" ".join(words[i:]))))
+        lines = [" ".join(words[:cut]), " ".join(words[cut:])]
+    longest = max(m.width(x) for x in lines)
+    size = min(size, room / longest)
+    cap, step = m.cap * size, m.cap * size * 1.35
+    pad_x, pad_y = size * 0.34, size * 0.27
+    bw, bh = longest * size + 2 * pad_x, cap + step * (len(lines) - 1) + 2 * pad_y
+    if picture_top is not None and picture_top > bh * 1.3:
+        top = picture_top - bh - size * 0.4
+    else:
+        top = height * (0.115 if height > width else 0.05)
+    x, r = (width - bw) / 2, min(size * 0.24, bh / 2)
+    k = r * 0.45  # Kontrollpunkte für Viertelkreise
+    a, b, c, d = 0.0, 0.0, bw, bh
+    shape = (f"m {a + r:.0f} {b:.0f} l {c - r:.0f} {b:.0f} b {c - k:.0f} {b:.0f} {c:.0f} {b + k:.0f} {c:.0f} {b + r:.0f} "
+             f"l {c:.0f} {d - r:.0f} b {c:.0f} {d - k:.0f} {c - k:.0f} {d:.0f} {c - r:.0f} {d:.0f} "
+             f"l {a + r:.0f} {d:.0f} b {a + k:.0f} {d:.0f} {a:.0f} {d - k:.0f} {a:.0f} {d - r:.0f} "
+             f"l {a:.0f} {b + r:.0f} b {a:.0f} {b + k:.0f} {a + k:.0f} {b:.0f} {a + r:.0f} {b:.0f}")
+    out = [f"Dialogue: 0,0:00:00.00,9:59:59.00,Head,,0,0,0,,{{\\an7\\pos({x:.0f},{top:.0f})\\c&HFFFFFF&\\p1}}{shape}"]
+    for n, line in enumerate(lines):
+        baseline = top + pad_y + cap + step * n
+        out.append(f"Dialogue: 1,0:00:00.00,9:59:59.00,Head,,0,0,0,,"
+                   f"{{\\an2\\pos({width // 2},{baseline + m.descent * size:.0f})}}{line}")
+    events = "\n".join(out)
+    return f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {width}
+PlayResY: {height}
+WrapStyle: 2
+YCbCr Matrix: TV.709
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, \
+Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, \
+MarginV, Encoding
+Style: Head,{FONTS["anton"].ass},{size:.1f},&H00101010,&H00101010,{BLACK},{BLACK},0,0,0,0,100,100,0,0,1,0,0,2,0,0,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+{events}
+"""
 
 
 def text_lines(groups: list[dict], style: CaptionStyle, width: int) -> int:

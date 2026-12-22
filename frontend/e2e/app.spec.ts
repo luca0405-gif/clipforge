@@ -182,7 +182,7 @@ test("Neueste Clips: Kanal anlegen und TikTok-Entwürfe", async ({ page }) => {
 
 test("Wartende Clips: Übersicht und Erstellen", async ({ page }) => {
   let rows = ["a", "b"].map((id) => ({ id, project_id: id, title: `Clip ${id}`, channel: "marli", duration: 21, clip_created_at: new Date().toISOString(),
-    settings: { aspect: "9:16", captions: "beast" }, thumb_url: "", path: `/p/${id}?tab=export` }));
+    settings: { aspect: "9:16", captions: "beast" }, reasons: ["4 weitere Clips derselben Szene"], thumb_url: "", path: `/p/${id}?tab=export` }));
   const sent: unknown[] = [];
   await page.route("**/api/waiting", (r) => r.fulfill({ json: rows }));
   await page.route("**/api/waiting/export", (r) => {
