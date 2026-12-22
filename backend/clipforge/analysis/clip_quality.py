@@ -19,9 +19,11 @@ import numpy as np
 from .audio_events import count_events
 
 QUIET_DB = 20.0  # so weit unter dem lauten Teil des Clips gilt eine Sekunde ohne Sprache als still
-MAX_GAP = 7  # Sekunden Stille am Stück mitten im Clip
-MAX_QUIET = 0.35
-MIN_SCORE = 45.0
+MAX_GAP = 4  # Sekunden Stille am Stück mitten im Clip
+MAX_QUIET = 0.2
+MIN_SCORE = 50.0
+CLEAR_LAUGH = 0.5  # so sicher muss die deutlichste Lach-Sekunde sein, sonst fehlt der Höhepunkt
+MIN_TALK = 0.65  # rund ein Wort pro Sekunde, sonst versteht man die Szene nicht
 MIN_LAUGH = 0.25  # ohne erkennbares Lachen (oder Hinweis im Namen) kein Vorschlag
 WEIGHTS = {"laugh": 0.65, "loud": 0.10, "talk": 0.10, "burst": 0.08, "echo": 0.07}
 FUNNY = re.compile(r"\b(lach\w*|gelach\w*|lustig\w*|witz\w*|haha\w*|hehe\w*|lo+l|lmf?ao|xd+|kek\w*|lul\w*|rofl|comedy|funny|"
@@ -104,6 +106,7 @@ def rate(pdir: Path, duration: float, echoes: int, usual_peak: float | None = No
     # Summe der Wahrscheinlichkeiten statt Anzahl: lange, deutliche Lacher zählen mehr als ein unsicherer Treffer
     laughing = float(np.sum(events.get("laugh") or [0.0]))
     named = funny_names(titles or [])
+    climax = max(events.get("laugh") or [0.0]) >= CLEAR_LAUGH or named > 0
     lv = np.asarray(loud or [-90.0], dtype=np.float64)
     top, high = float(lv.max()), float(np.percentile(lv, 95))
     talk = min(1.0, len(words) / length / 1.5)
@@ -124,6 +127,8 @@ def rate(pdir: Path, duration: float, echoes: int, usual_peak: float | None = No
         reasons.append("plötzlicher Ausbruch")
     if gap >= MAX_GAP:
         reasons.append(f"{gap} s Stille")
-    keep = score >= MIN_SCORE and parts["laugh"] >= MIN_LAUGH and gap < MAX_GAP and quiet <= MAX_QUIET
+    funny = parts["laugh"] >= MIN_LAUGH and climax
+    good = talk >= MIN_TALK and gap < MAX_GAP and quiet <= MAX_QUIET
+    keep = score >= MIN_SCORE and funny and good
     return {"score": round(score, 1), "keep": keep, "start": round(start, 2), "end": round(end, 2), "reasons": reasons,
             "parts": {k: round(v, 2) for k, v in parts.items()}}

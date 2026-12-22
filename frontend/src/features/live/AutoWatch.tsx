@@ -109,7 +109,7 @@ export function AutoWatch() {
       <div className="row"><Eye size={18} style={{ color: "var(--accent)" }} /><h2>Auto-Watch</h2></div>
       <p className="muted" style={{ margin: 0, fontSize: "var(--text-sm)" }}>
         {mode === "clips"
-          ? "ClipForge sucht unter den Twitch-Clips der letzten 24 Stunden die Szenen, die mehrere Zuschauer geclippt haben, auch mit wenigen Aufrufen, und schlägt die lustigsten vor. Vor dem Erstellen kannst du die Einstellungen ändern. Fertige Clips landen auf Wunsch als Entwurf in dein TikTok-Postfach. Gepostet wird erst, wenn du dort auf Posten tippst."
+          ? "ClipForge sucht unter den Twitch-Clips der letzten 24 Stunden die Szenen, die mehrere Zuschauer geclippt haben, auch mit wenigen Aufrufen, und schlägt nur gute und lustige vor. Vor dem Erstellen kannst du die Einstellungen ändern. Fertige Clips landen auf Wunsch als Entwurf in dein TikTok-Postfach. Gepostet wird erst, wenn du dort auf Posten tippst."
           : "ClipForge beobachtet Twitch-Kanäle. Endet ein Stream, wird das VOD automatisch geladen, mit Chat, Audio und Transkript analysiert und die viralsten Clips mit Titel, Beschreibung und Hashtags exportiert."}
       </p>
       <Segmented value={mode} onChange={setMode} label="Was holen?" options={[{ value: "clips", label: "Neueste Clips" }, { value: "vod", label: "Ganze Streams" }]} />

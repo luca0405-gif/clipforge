@@ -177,15 +177,17 @@ def test_quality(tmp_path):
         return clip_quality.rate(tmp_path, n, 5, usual, list(titles))
 
     assert not rate([-22.0] * 30)["keep"]  # normales Gespräch
-    assert rate([-22.0] * 30, laugh=0.3)["keep"]
-    assert not rate([-22.0] * 30, laugh=0.3, words=2)["keep"]  # Lachen ohne Gespräch
+    assert rate([-22.0] * 30, laugh=0.6)["keep"]
+    assert not rate([-22.0] * 30, laugh=0.3)["keep"]  # viel leises Kichern, aber kein klarer Lacher
+    assert not rate([-22.0] * 30, laugh=0.6, words=20)["keep"]  # zu wenig Sprache zum Verstehen
+    assert not rate([-22.0] * 30, laugh=0.6, words=2)["keep"]  # Lachen ohne Gespräch
     assert not rate([-17.0] * 25 + [-13.0], words=50)["keep"]  # laut, aber niemand lacht
     named = rate([-22.0] * 30, laugh=0.1, titles=["ich lach mich tot", "x", "JUNGE 😂"])
     assert named["keep"] and "Zuschauer nennen es lustig" in named["reasons"]
     assert "plötzlicher Ausbruch" in rate([-24.0] * 34 + [-14.0], words=44)["reasons"]
     gap = rate([-22.0] * 20 + [-80.0] * 9 + [-22.0] * 20, words=0, laugh=0.5)
     assert not gap["keep"] and "9 s Stille" in gap["reasons"]
-    r = rate([-80.0] * 10 + [-22.0] * 20, laugh=0.4, start=10)
+    r = rate([-80.0] * 10 + [-22.0] * 20, laugh=0.6, start=10)
     assert (r["keep"], r["start"], r["end"]) == (True, 9.5, 30)
     assert rate([-80.0] * 10 + [-22.0] * 20)["start"] == 0  # leise Sprache ist keine Stille
 
@@ -225,8 +227,9 @@ def test_whole_clip_is_cut_and_queued(client, twitch, sample_video, tmp_path, mo
         {"start": 1, "end": 3, "text": "Was war das denn bitte?", "words": []}]})
     aid = add_account()
     twitch["24hr"] = scene("neu", 6, 6, duration=9)
-    monkeypatch.setattr(clip_quality, "MIN_LAUGH", 0.0)
-    monkeypatch.setattr(clip_quality, "MIN_SCORE", 0.0)  # Testton hat keine Reaktionen
+    # Das Testvideo hat nur Testtöne und einen Satz; hier geht es um den Ablauf, nicht um die Auswahl
+    for limit, value in {"MIN_SCORE": 0, "MIN_LAUGH": 0, "CLEAR_LAUGH": 0, "MIN_TALK": 0, "MAX_GAP": 99, "MAX_QUIET": 1}.items():
+        monkeypatch.setattr(clip_quality, limit, value)
     w = client.post("/api/watches", json={"channel": "marli", "mode": "clips", "tiktok_account_id": aid, "export_settings": {
         "layout": "crop", "captions": "none", "quality": "fast"}}).json()
     assert w["review"]
