@@ -56,19 +56,23 @@ def _fetch(channel: str, span: str) -> list[FeedClip]:
 
 
 def newest_clips(channel: str) -> list[FeedClip]:
-    """Neueste zuerst. War der Kanal seit über einem Tag offline, zählen die letzten 7 Tage."""
-    clips = _fetch(channel, "24hr") or _fetch(channel, "7d")
+    """Clips der letzten 24 Stunden, neueste zuerst. Gibt es keine, bleibt die Liste leer; ältere rücken nicht nach."""
+    oldest = datetime.now(UTC) - DAY
+    clips = [c for c in _fetch(channel, "24hr") if c.created >= oldest]
     return sorted(clips, key=lambda c: c.created, reverse=True)
 
 
 def pick(clips: list[FeedClip], seen: list[dict], n: int) -> list[FeedClip]:
-    """Die n neuesten Clips, die weder schon geholt wurden noch dieselbe Szene wie ein geholter zeigen."""
+    """Die n neuesten Clips, die nach dem zuletzt geholten entstanden sind und nicht dieselbe Szene zeigen."""
     slugs = {x["slug"] for x in seen}
     times = [datetime.fromisoformat(x["created"]) for x in seen]
+    last = max(times, default=None)
     out: list[FeedClip] = []
     for c in clips:
         if len(out) >= n:
             break
+        if last and c.created <= last:
+            continue
         if c.slug in slugs or c.duration < MIN_SECONDS or any(abs(c.created - t) < SAME_MOMENT for t in times):
             continue
         out.append(c)

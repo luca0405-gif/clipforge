@@ -57,9 +57,9 @@ def test_newest_first_regardless_of_views(client, twitch):
     clips = clip_feed.newest_clips("marli")
     assert [c.slug for c in clips] == ["neu", "mittel", "viral"]
     assert clips[0].url == "https://clips.twitch.tv/neu"
-    # Kanal war länger offline: die letzten 7 Tage zählen
-    twitch["24hr"], twitch["7d"] = [], [entry("alt", 4000)]
-    assert [c.slug for c in clip_feed.newest_clips("marli")] == ["alt"]
+    # Nichts aus den letzten 24 Stunden: keine älteren Clips als Ersatz
+    twitch["24hr"], twitch["7d"] = [entry("gestern", 1450)], [entry("alt", 4000)]
+    assert clip_feed.newest_clips("marli") == []
 
 
 def test_pick_skips_seen_short_and_same_moment(client, twitch):
@@ -67,7 +67,9 @@ def test_pick_skips_seen_short_and_same_moment(client, twitch):
     clips = clip_feed.newest_clips("marli")
     assert [c.slug for c in clip_feed.pick(clips, [], 2)] == ["a", "b"]
     seen = [{"slug": "a", "created": clips[0].created.isoformat()}]
-    assert [c.slug for c in clip_feed.pick(clips, seen, 5)] == ["b", "c"]
+    assert clip_feed.pick(clips, seen, 5) == []  # b und c sind älter als der zuletzt geholte
+    seen = [{"slug": "c", "created": clips[-1].created.isoformat()}]
+    assert [c.slug for c in clip_feed.pick(clips, seen, 5)] == ["a", "b"]
 
 
 def test_daily_limit_and_no_duplicates(client, twitch, submitted):

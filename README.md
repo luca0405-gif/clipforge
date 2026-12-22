@@ -196,7 +196,7 @@ Unter **Live → Auto-Watch** Kanäle hinzufügen. ClipForge prüft sie alle 2 M
 
 Unter **Live → Auto-Watch** „Neueste Clips“ wählen und Kanäle hinzufügen. ClipForge fragt alle 10 Minuten die Clip-Liste des Kanals ab (anonym) und nimmt die **zuletzt erstellten** Clips, egal wie viele Aufrufe sie haben. Der ganze Clip wird mit Untertiteln, Titel und Hashtags im Wunschformat exportiert.
 
-- **Clips pro Tag** begrenzt je Kanal, wie viele in 24 Stunden geholt werden (Standard 1). War der Kanal über einen Tag offline, zählen die letzten 7 Tage.
+- **Clips pro Tag** begrenzt je Kanal, wie viele in 24 Stunden geholt werden (Standard 1). Geholt werden nur Clips aus den letzten 24 Stunden, die neuer sind als der zuletzt geholte. Gibt es keinen, holt ClipForge nichts.
 - Kein Clip wird doppelt geholt. Clips, die im Abstand von unter 3 Minuten entstanden sind, gelten als dieselbe Szene. Clips unter 5 Sekunden werden übersprungen.
 - **Als Entwurf senden an** (optional) legt fertige Clips ins Postfach des gewählten TikTok-Kontos. Gepostet wird erst in der TikTok-App von Hand. Ohne Auswahl bleibt der Clip nur in der Bibliothek.
 
