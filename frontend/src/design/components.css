@@ -205,7 +205,10 @@
   .nav-item span, .brand-name, .sidebar-foot .hide-sm { display: none; }
   .editor { grid-template-columns: 1fr; grid-template-rows: auto auto auto; overflow: auto; }
   .stage { min-height: 50vh; }
-  .inspector { grid-column: 1; grid-row: auto; }
+  /* Seite scrollt als Ganzes: der Bereich darf nicht auf die Resthöhe schrumpfen, sonst verdeckt der Knopf alles */
+  .inspector { grid-column: 1; grid-row: auto; min-height: max-content; overflow: visible; }
+  .inspector-body { overflow: visible; }
+  .cap-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 }
 
 /* ---------------------------------------------------------------- Viralität */

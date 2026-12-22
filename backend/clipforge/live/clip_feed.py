@@ -72,8 +72,11 @@ def echoes(clip: FeedClip, clips: list[FeedClip]) -> int:
 
 
 def scene_titles(clip: FeedClip, clips: list[FeedClip]) -> list[str]:
-    """Namen aller Clips dieser Szene, der eigene zuerst."""
-    return [clip.title, *(c.title for c in clips if c.slug != clip.slug and abs(c.created - clip.created) < SAME_MOMENT)]
+    """Namen aller Clips dieser Szene, der eigene zuerst. Twitch trägt ohne Eingabe den Streamtitel ein; er taucht
+    auch an anderen Stellen des Tages auf, beschreibt die Szene nicht und bleibt deshalb weg."""
+    scene = [clip, *(c for c in clips if c.slug != clip.slug and abs(c.created - clip.created) < SAME_MOMENT)]
+    elsewhere = {c.title.strip().lower() for c in clips if abs(c.created - clip.created) >= 5 * SAME_MOMENT}
+    return [c.title for c in scene if c.title.strip().lower() not in elsewhere]
 
 
 def pick(clips: list[FeedClip], seen: list[dict], n: int, now: datetime | None = None) -> list[tuple[FeedClip, int]]:

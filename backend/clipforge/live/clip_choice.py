@@ -74,7 +74,7 @@ def settle(watch_id: str) -> list[str]:
                 c.start, c.end = r["start"], min(r["end"], c.end)
                 s.add(c)
             settings = {**(w.export_settings or {}), "headline": headline.suggest(
-                p.meta.get("scene_titles") or [p.title], clip_quality.segments(project_dir(p.id)), w.channel, c.start, c.end)}
+                p.meta.get("scene_titles", [p.title]), clip_quality.segments(project_dir(p.id)), w.channel, c.start, c.end)}
             if w.review:
                 waiting.hold(s, c, settings)
             else:

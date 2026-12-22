@@ -82,6 +82,14 @@ def test_pick_prefers_scenes_many_viewers_clipped(client, twitch):
     assert [c.slug for c, _ in clip_feed.pick(clips, seen, 5)] == ["gut"]  # dieselbe Szene nicht noch einmal
 
 
+def test_stream_title_is_no_scene_name(client, twitch):
+    twitch["24hr"] = [entry("a", 60), entry("b", 61), entry("c", 300)]
+    for e, title in zip(twitch["24hr"], ("PADEL TURNIER", "Willy klettert", "Padel Turnier"), strict=True):
+        e["title"] = title
+    clips = clip_feed.newest_clips("sidneyeweka")
+    assert clip_feed.scene_titles(clips[0], clips) == ["Willy klettert"]
+
+
 def test_checks_more_than_needed_and_no_duplicates(client, twitch, submitted):
     twitch["24hr"] = [*scene("a", 600, 5), *scene("b", 60, 4), *scene("c", 90, 3)]
     w = client.post("/api/watches", json={"channel": "marli", "mode": "clips", "clips_per_day": 1}).json()
