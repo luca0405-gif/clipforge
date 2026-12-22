@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useAppearance } from "../design/appearance";
-import { EMBEDDED } from "./embed";
+import { EMBEDDED, useHiddenNav } from "./embed";
 import { useJobs } from "./live";
 
 /**
@@ -25,6 +25,7 @@ export function useEmbedBridge() {
       if (d?.type === "clipforge:appearance") {
         if (d.theme === "apple" || d.theme === "xiaomi") useAppearance.getState().setTheme(d.theme);
         if (d.mode === "light" || d.mode === "dark" || d.mode === "system") useAppearance.getState().setMode(d.mode);
+        if (Array.isArray(d.hide)) useHiddenNav.setState({ hidden: d.hide });
       }
     };
     window.addEventListener("message", onMessage);

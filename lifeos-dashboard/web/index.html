@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#07080c">
+  <title>LifeOS</title>
+  <link rel="icon" href="lifeos.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="app">
+    <nav id="nav" class="glas" aria-label="Hauptnavigation"></nav>
+    <main>
+      <header id="kopf"></header>
+      <p id="meldung" class="meldung" role="status" hidden></p>
+      <div id="seite" tabindex="-1"></div>
+      <div id="clipforge" hidden></div>
+    </main>
+  </div>
+  <noscript>LifeOS braucht JavaScript.</noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

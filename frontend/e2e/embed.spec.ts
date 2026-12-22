@@ -44,6 +44,15 @@ test("Dashboard: ClipForge eingebettet, Navigation, Hell/Dunkel und Status", asy
   expect(events.at(-1)).toEqual(["route", { path: "/tiktok" }]);
 });
 
+test("Dashboard: Punkte, die das Dashboard selbst hat, fehlen in der ClipForge-Navigation", async ({ page }) => {
+  await open(page, `src="${APP}" hide="/tiktok"`);
+  const app = page.frameLocator("clip-forge iframe");
+  await expect(app.getByRole("link", { name: "Bibliothek" })).toBeVisible();
+  await expect(app.getByRole("link", { name: "TikTok" })).toHaveCount(0);
+  await page.evaluate(() => document.querySelector("clip-forge")!.removeAttribute("hide"));
+  await expect(app.getByRole("link", { name: "TikTok" })).toBeVisible();
+});
+
 test("Dashboard: Rückfragen vor dem Löschen erscheinen auch eingebettet", async ({ page }) => {
   await open(page, `src="${APP}"`);
   await expect(page.frameLocator("clip-forge iframe").locator("html")).toHaveAttribute("data-embed", "");
