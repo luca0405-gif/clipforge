@@ -38,6 +38,26 @@ def rows(s: Session, removed: bool = False) -> list[tuple[Clip, Project]]:
     return sorted(found, key=lambda x: x[1].meta.get("clip_created_at") or x[0].created_at.isoformat(), reverse=True)
 
 
+def sorted_out(s: Session) -> dict[str, str]:
+    """Projekte, deren automatisch geholter Clip aussortiert ist → ID dieses Clips zum Zurückholen.
+
+    Nicht dabei: von Hand angelegte, noch laufende oder wartende, mit Video und solche mit selbst angelegten oder
+    geschnittenen Clips."""
+    keep = set(s.exec(select(Export.project_id)).all())
+    clips: dict[str, list[Clip]] = {}
+    for c in s.exec(select(Clip)).all():
+        clips.setdefault(c.project_id, []).append(c)
+    out = {}
+    for p in s.exec(select(Project).where(Project.status == "analyzed")).all():
+        own = clips.get(p.id, [])
+        if p.id in keep or not own or not p.meta.get("watch_id") or p.meta.get("kept"):
+            continue
+        decided = "choice" in p.meta or any(c.settings for c in own)
+        if decided and not any(c.waiting or c.origin != "auto" for c in own):
+            out[p.id] = own[0].id
+    return out
+
+
 def title(c: Clip) -> str:
     return (c.post or {}).get("title") or c.title
 

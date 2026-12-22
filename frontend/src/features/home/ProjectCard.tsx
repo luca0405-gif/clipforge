@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Clapperboard, FileVideo, HardDrive, MonitorPlay as Youtube, RotateCcw, Trash2, Tv } from "lucide-react";
+import { Clapperboard, FileVideo, HardDrive, MonitorPlay as Youtube, RotateCcw, Trash2, Tv, Undo2 } from "lucide-react";
 import { motion } from "motion/react";
 import { useNavigate } from "react-router";
 import { toast } from "../../components/toasts";
@@ -31,6 +31,13 @@ export function ProjectCard({ p }: { p: Project }) {
     api.deleteProject(p.id).then(() => { qc.invalidateQueries({ queryKey: ["projects"] }); qc.invalidateQueries({ queryKey: ["exports"] }); toast.success("Projekt gelöscht"); })
       .catch((err) => toast.error(err));
   };
+  const restore = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
+    api.updateClip(p.sorted_out_clip!, { waiting: true }).then(() => {
+      void qc.invalidateQueries({ queryKey: ["projects"] }); void qc.invalidateQueries({ queryKey: ["waiting"] });
+      toast.success("Zurückgeholt", "Der Clip wartet wieder auf der Seite „Live“.");
+    }).catch((err) => toast.error(err));
+  };
   const st = STATUS[p.status];
   return (
     <motion.button layout className="project-card glass refract" onClick={() => nav(`/p/${p.id}`)} {...m.list}
@@ -56,6 +63,9 @@ export function ProjectCard({ p }: { p: Project }) {
             onClick={(e) => { e.stopPropagation(); api.retryProject(p.id).then(() => toast.success("Wird fortgesetzt", "Download und Analyse laufen ab dem letzten Zwischenstand weiter.")).catch((err) => toast.error(err)); }}>
             <RotateCcw />Fortsetzen
           </span>
+        )}
+        {p.sorted_out_clip && (
+          <span role="button" tabIndex={0} className="resume" onClick={restore} onKeyDown={(e) => e.key === "Enter" && restore(e)}><Undo2 />Zurückholen</span>
         )}
         {p.meta?.source_removed_at && !p.has_proxy && p.status !== "error" && !job && (
           <span className="subtle row" style={{ fontSize: "var(--text-2xs)", gap: 4 }} title="Beim Aufräumen entfernt – im Projekt neu ladbar"><HardDrive size={12} />Quelle ausgelagert</span>

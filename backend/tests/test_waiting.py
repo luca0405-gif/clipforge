@@ -62,3 +62,27 @@ def test_auto_export_starts_job(client, held):
         s.add(Clip(id="cd", project_id="d", start=0, end=5))
         s.commit()
     assert len(handlers.auto_export(ctx, "d", {"top_n": 1, "settings": {}})) == 1
+
+
+def test_projects_of_sorted_out_clips_are_hidden(client, held):
+    def hidden():
+        return {p["id"]: p["sorted_out_clip"] for p in client.get("/api/projects").json() if p["sorted_out_clip"]}
+
+    with session_scope() as s:
+        for i in "ab":
+            s.get(Project, i).status = "analyzed"
+        # nie vorgeschlagen, noch in Prüfung, von Hand angelegt, selbst geschnitten
+        for i, meta, origin in (("weak", {"watch_id": "w", "choice": {}}, "auto"), ("busy", {"watch_id": "w"}, "auto"),
+                                ("own", {}, "auto"), ("cut", {"watch_id": "w", "choice": {}}, "manual")):
+            s.add(Project(id=i, url=f"https://clips.twitch.tv/{i}", platform="twitch", kind="clip", status="analyzed", duration=5, meta=meta))
+            s.add(Clip(id=f"c{i}", project_id=i, start=0, end=5, origin=origin))
+        s.commit()
+    assert hidden() == {"weak": "cweak"}
+    client.patch("/api/clips/ca", json={"waiting": False})
+    client.patch("/api/clips/cb", json={"waiting": False})
+    assert hidden() == {"weak": "cweak", "a": "ca", "b": "cb"}
+    assert client.get("/api/dashboard/summary").json()["projects"] == 3
+    client.post("/api/clips/ca/export", json={"captions": "none"})  # mit Video bleibt es sichtbar
+    client.patch("/api/clips/cb", json={"waiting": True})  # zurückgeholt
+    client.post("/api/projects", json={"url": "https://clips.twitch.tv/weak"})  # selbst eingefügt
+    assert hidden() == {}

@@ -207,3 +207,25 @@ test("Wartende Clips: Übersicht und Erstellen", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Zurückholen" })).toBeVisible();
   expect(sent).toEqual([["a"], null]);
 });
+
+test("Projekte: aussortierte ausblenden und zurückholen", async ({ page }) => {
+  const project = (id: string, sorted_out_clip: string | null) => ({ id, url: "u", platform: "twitch", kind: "clip", source_id: "", title: `Projekt ${id}`,
+    channel: "marli", duration: 20, thumbnail: "", width: 0, height: 0, fps: 30, status: "analyzed", error: null, meta: {}, has_proxy: false,
+    has_transcript: true, has_analysis: true, created_at: new Date().toISOString(), clip_count: 1, sorted_out_clip });
+  let out: string | null = "c2";
+  await page.route("**/api/projects", (r) => r.fulfill({ json: [project("1", null), project("2", out)] }));
+  await page.route("**/api/clips/c2", (r) => {
+    expect(r.request().postDataJSON()).toEqual({ waiting: true });
+    out = null;
+    return r.fulfill({ json: {} });
+  });
+  await page.goto("/projects");
+  const cards = page.getByTestId("project-card");
+  await expect(cards).toHaveCount(1);
+  await page.getByText("Aussortiert (1)").click();
+  await expect(cards).toHaveText([/Projekt 2/]);  // Array: wartet, bis die andere Karte ausgeblendet ist
+  await page.screenshot({ path: "/tmp/projects.png" });
+  await page.getByRole("button", { name: "Zurückholen", exact: true }).click();
+  await page.getByText("Alle", { exact: true }).click();
+  await expect(cards).toHaveCount(2);
+});

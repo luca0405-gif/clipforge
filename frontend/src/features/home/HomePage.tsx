@@ -23,7 +23,7 @@ export function HomePage() {
   const [auto, setAuto] = useState(true);
   const [transcribe, setTranscribe] = useState(true);
   const platform = detectPlatform(url);
-  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
+  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects, select: (all) => all.filter((p) => !p.sorted_out_clip) });
   const create = useMutation({
     mutationFn: () => api.createProject(url, auto, { transcribe }),
     onSuccess: (p) => {

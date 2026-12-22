@@ -21,6 +21,8 @@ export type Project = {
   has_analysis: boolean;
   created_at: string;
   clip_count?: number;
+  /** Clip eines aussortierten Projekts, sonst null */
+  sorted_out_clip?: string | null;
 };
 
 export type Chapter = { start: number; end: number; title: string };

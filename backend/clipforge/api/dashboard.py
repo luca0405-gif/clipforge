@@ -68,7 +68,7 @@ def summary(request: Request, limit: int = 6, s: Session = Depends(get_session))
     watches = s.exec(select(Watch).order_by(col(Watch.created_at))).all()
     accounts = s.exec(select(TikTokAccount).order_by(col(TikTokAccount.created_at))).all()
     return {
-        "projects": count(Project),
+        "projects": count(Project) - len(waiting.sorted_out(s)),
         "clips_done": count(Export, Export.status == "done"),
         "jobs": [{"id": j.id, "kind": j.kind, "label": JOB_LABELS.get(j.kind, j.kind), "status": j.status,
                   "progress": j.progress, "stage": j.stage, "project": titles.get(j.project_id, ""),

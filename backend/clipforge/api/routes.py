@@ -147,6 +147,11 @@ def create_project(body: schemas.ProjectCreate, s: Session = Depends(get_session
     ref = parse_source(body.url)
     existing = s.exec(select(Project).where(Project.url == ref.url, Project.status != "error")).first()
     if existing:
+        if existing.meta.get("watch_id"):  # selbst eingefügt: nicht mehr als aussortiert ausblenden
+            existing.meta = {**existing.meta, "kept": True}
+            s.add(existing)
+            s.commit()
+            s.refresh(existing)
         return existing
     p = Project(url=ref.url, platform=ref.platform, kind=ref.kind, source_id=ref.id,
                 title=Path(ref.url).stem if ref.platform == "local" else "")
@@ -165,7 +170,9 @@ def list_projects(s: Session = Depends(get_session)) -> list[dict]:
     counts: dict[str, int] = {}
     for c in s.exec(select(Clip)).all():
         counts[c.project_id] = counts.get(c.project_id, 0) + 1
-    return [{**p.model_dump(mode="json"), "clip_count": counts.get(p.id, 0)} for p in projects]
+    hidden = waiting.sorted_out(s)
+    return [{**p.model_dump(mode="json"), "clip_count": counts.get(p.id, 0),
+             "sorted_out_clip": hidden.get(p.id)} for p in projects]
 
 
 @router.get("/projects/{pid}")

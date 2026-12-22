@@ -19,7 +19,7 @@ export function Waiting() {
   const [open, setOpen] = useState(false);
   const back = useMutation({ mutationFn: (id: string) => api.updateClip(id, { waiting: true }), onSuccess: () => refresh(), onError: (e: Error) => toast.error(e) });
   const styles = useQuery({ queryKey: ["caption-styles"], queryFn: api.captionStyles, staleTime: Infinity });
-  const refresh = () => { void qc.invalidateQueries({ queryKey: ["waiting"] }); void qc.invalidateQueries({ queryKey: ["exports"] }); };
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ["waiting"] }); void qc.invalidateQueries({ queryKey: ["projects"] }); void qc.invalidateQueries({ queryKey: ["exports"] }); };
   const run = useMutation({
     mutationFn: (ids?: string[]) => api.exportWaiting(ids),
     onSuccess: (r) => { toast.info(r.length === 1 ? "Clip wird erstellt" : `${r.length} Clips werden erstellt`, "Danach liegen sie in der Bibliothek."); refresh(); },
