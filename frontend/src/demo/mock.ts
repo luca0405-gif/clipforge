@@ -219,7 +219,7 @@ function seedData() {
     id: id(), channel: "nightowl_tv", enabled: true, auto_export: true, top_n: 3, min_virality: 55,
     export_settings: { aspect: "9:16", layout: "track", captions: "glass", quality: "max" }, status: "live", is_live: true,
     live_title: "RANKED BIS IMMORTAL – Tag 13 | !socials", live_started_at: now(74), last_checked_at: now(1),
-    last_vod_id: "2318845112", last_project_id: a.p.id, error: "", mode: "vod", clips_per_day: 1, tiktok_account_id: "", seen_clips: [],
+    last_vod_id: "2318845112", last_project_id: a.p.id, error: "", mode: "vod", clips_per_day: 1, tiktok_account_id: "", tiktok_handle: "", seen_clips: [],
   };
   db.watches.set(w.id, w);
 }
@@ -513,6 +513,7 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
       return { accounts: [], totals: { ...none, views_24h: null, views_7d: null, videos: 0, engagement: null }, daily: [], videos: [], tracking_since: null, synced_at: null };
     }
     if (b === "drafts") return [];
+    if (b === "phone" && M === "GET") return { enabled: false, topic: "", server: "", link: "", qr: "" };
     throw notInDemo("TikTok verbinden");
   }
   if (a === "feedback") {
@@ -533,7 +534,7 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
       const w: Watch = { id: id(), channel: String(body.channel).replace(/.*twitch\.tv\//, ""), enabled: true, auto_export: !!body.auto_export, top_n: body.top_n ?? 3,
         min_virality: body.min_virality ?? 55, export_settings: body.export_settings ?? {}, status: "idle", is_live: false, live_title: "", live_started_at: null,
         last_checked_at: now(), last_vod_id: "", last_project_id: "", error: "",
-        mode: body.mode ?? "vod", clips_per_day: body.clips_per_day ?? 1, tiktok_account_id: "", seen_clips: [] };
+        mode: body.mode ?? "vod", clips_per_day: body.clips_per_day ?? 1, tiktok_account_id: "", tiktok_handle: "", seen_clips: [] };
       db.watches.set(w.id, w);
       return w;
     }

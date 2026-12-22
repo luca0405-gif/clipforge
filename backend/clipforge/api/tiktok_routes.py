@@ -12,7 +12,7 @@ from sqlmodel import Session
 from ..core.config import get_settings
 from ..core.errors import ClipError, ErrorCode
 from ..db.session import get_session
-from ..social import analytics, drafts, tiktok
+from ..social import analytics, drafts, phone, tiktok
 from .dashboard import allow_dashboard
 
 router = APIRouter(prefix="/api/tiktok", tags=["tiktok"])
@@ -78,6 +78,31 @@ def list_drafts(s: Session = Depends(get_session)) -> list[dict]:
 async def retry_draft(draft_id: str) -> None:
     drafts.retry(draft_id)
     await asyncio.to_thread(drafts.tick)
+
+
+@router.post("/drafts/{draft_id}/phone", status_code=204)
+def draft_to_phone(draft_id: str) -> None:
+    drafts.to_phone(draft_id)
+
+
+class PhoneSwitch(BaseModel):
+    enabled: bool
+
+
+@router.get("/phone")
+def get_phone() -> dict:
+    """Handy-Benachrichtigung mit dem Beschreibungstext: Zustand und QR-Code zum Abonnieren."""
+    return phone.info()
+
+
+@router.put("/phone")
+def put_phone(body: PhoneSwitch) -> dict:
+    return phone.switch(body.enabled)
+
+
+@router.post("/phone/test", status_code=204)
+def test_phone() -> None:
+    phone.send_text("ClipForge ist verbunden", "Tippe auf „Text kopieren“ und füge ihn in TikTok ein. #test")
 
 
 @router.delete("/drafts/{draft_id}", status_code=204)

@@ -120,6 +120,7 @@ class WatchCreate(BaseModel):
     mode: Literal["vod", "clips"] = "vod"
     clips_per_day: int = Field(1, ge=1, le=10)
     tiktok_account_id: str = ""
+    tiktok_handle: str | None = Field(None, max_length=200)  # None = bekannten Namen eintragen
 
 
 class WatchUpdate(BaseModel):
@@ -131,6 +132,7 @@ class WatchUpdate(BaseModel):
     mode: Literal["vod", "clips"] | None = None
     clips_per_day: int | None = Field(None, ge=1, le=10)
     tiktok_account_id: str | None = None
+    tiktok_handle: str | None = Field(None, max_length=200)
 
 
 class PublishedAdd(BaseModel):

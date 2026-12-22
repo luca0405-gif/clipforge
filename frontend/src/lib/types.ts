@@ -223,6 +223,7 @@ export type Watch = {
   mode: "vod" | "clips";
   clips_per_day: number;
   tiktok_account_id: string;
+  tiktok_handle: string;
   seen_clips: { slug: string; created: string; picked_at: string; project_id: string }[];
   status: "idle" | "live" | "waiting_vod" | "processing" | "error";
   is_live: boolean;
@@ -255,6 +256,7 @@ export type TikTokDraft = {
   status: "waiting" | "processing" | "inbox" | "posted" | "error" | "expired" | "discarded";
   clip_created_at: string; created_at: string; sent_at: string | null; attempts: number; error: string; has_file: boolean;
 };
+export type PhoneInfo = { enabled: boolean; topic: string; server: string; link: string; qr: string };
 export type TikTokVideo = TikTokMetrics & {
   id: string; account_id: string; title: string; url: string; cover_url: string; duration: number;
   posted_at: string | null; updated_at: string; listed: boolean;

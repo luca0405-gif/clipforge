@@ -44,6 +44,7 @@ _ADDED_COLUMNS = [
     ("watch", "clips_per_day", "INTEGER NOT NULL DEFAULT 1"),
     ("watch", "tiktok_account_id", "VARCHAR NOT NULL DEFAULT ''"),
     ("watch", "seen_clips", "JSON DEFAULT '[]'"),
+    ("watch", "tiktok_handle", "VARCHAR NOT NULL DEFAULT ''"),
     ("tiktokaccount", "scopes", "VARCHAR NOT NULL DEFAULT ''"),
 ]
 

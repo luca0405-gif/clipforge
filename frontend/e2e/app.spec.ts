@@ -155,6 +155,9 @@ test("Neueste Clips: Kanal anlegen und TikTok-Entwürfe", async ({ page }) => {
       { id: "b", source: "public", username: "nurlesen", display_name: "", avatar_url: "", error: "", synced_at: null, can_upload: false }],
     totals: {}, daily: [], videos: [], tracking_since: null, synced_at: null } }));
   await page.route("**/api/tiktok/drafts", (r) => r.fulfill({ json: [draft("1", "inbox"), draft("2", "error", { error: "Anmeldung abgelaufen." }), draft("3", "discarded")] }));
+  let on = false;
+  const phone = () => ({ enabled: on, topic: on ? "clipforge-abc" : "", server: "https://ntfy.sh", link: "", qr: "" });
+  await page.route("**/api/tiktok/phone", (r) => { if (r.request().method() === "PUT") on = r.request().postDataJSON().enabled; return r.fulfill({ json: phone() }); });
   await page.goto("/live");
   await expect(page.getByLabel("Als Entwurf senden an").first().locator("option")).toHaveText(["Nicht senden, nur schneiden", "@kanal"]);
   const name = `e2e_${Date.now() % 100000}`;
@@ -166,6 +169,13 @@ test("Neueste Clips: Kanal anlegen und TikTok-Entwürfe", async ({ page }) => {
   await expect(page.getByTestId("tiktok-draft")).toHaveCount(2);
   await expect(page.getByTestId("tiktok-draft").first()).toContainText("Im TikTok-Postfach");
   await expect(page.getByTestId("tiktok-draft").nth(1).getByRole("button", { name: "Erneut" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Handy" })).toHaveCount(0);
+  await page.getByRole("switch", { name: "Text aufs Handy schicken" }).click();
+  await expect(page.getByTestId("phone-setup")).toContainText("clipforge-abc");
+  await expect(page.getByRole("button", { name: "Handy" })).toHaveCount(2);
+  await card.getByPlaceholder("@name (optional)").fill("@neuer.name");
+  await card.getByPlaceholder("@name (optional)").blur();
+  await expect(card.getByPlaceholder("@name (optional)")).toHaveValue("neuer.name");
   await card.getByRole("button", { name: "Kanal entfernen" }).click();
   await expect(card).toHaveCount(0);
 });

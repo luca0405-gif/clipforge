@@ -204,8 +204,11 @@ Voraussetzungen für Entwürfe: in der eigenen TikTok-App zusätzlich das Produk
 | Grenze von TikTok | Folge in ClipForge |
 |---|---|
 | Höchstens 5 nicht gepostete Entwürfe in 24 Stunden | weitere Clips warten, der neueste ist zuerst dran, nach 48 Stunden verfallen sie |
-| Entwürfe übernehmen keinen Beschreibungstext | „Text“ in der Liste *TikTok-Entwürfe* kopiert Titel, Beschreibung und Hashtags |
-| Öffentliches Direkt-Posten nur mit geprüfter App | nicht eingebaut |
+| Entwürfe übernehmen keinen Beschreibungstext | Text kommt aufs Handy (siehe unten) oder über „Text“ in der Liste *TikTok-Entwürfe* |
+| Direkt-Posten mit Text: ungeprüfte Apps nur, wenn das ganze Konto gerade privat ist, und nur als privates Video | nicht eingebaut |
+| Höchstens 5 Hashtags je Beitrag | der Text enthält höchstens 5 |
+
+**Text aufs Handy:** Unter *TikTok-Entwürfe* einschalten, auf dem Android-Handy die App [ntfy](https://ntfy.sh) (ab 1.23) installieren und den QR-Code scannen. Liegt ein Clip im TikTok-Postfach, kommt eine Benachrichtigung mit Titel, `@Name` des Streamers und Hashtags und dem Knopf „Text kopieren“. Das Handy muss den PC dafür nicht erreichen. Der Text läuft über ntfy.sh (eigener Server möglich: `phone_server` in `settings.json`), mitlesen kann nur, wer das zufällige Thema kennt. Den TikTok-Namen des Streamers trägst du je Kanal unter Auto-Watch ein; für Marli, CoachLim, SidneyEweka und NiklasWilson ist er vorbelegt, sonst steht der Twitch-Link im Text.
 
 Nach dem Posten trägt ClipForge den Link beim Export ein, sofern TikTok ihn liefert (nur öffentliche Videos), damit Auswertung und Score-Feedback ihn finden.
 

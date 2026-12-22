@@ -1,5 +1,5 @@
 import { demoMedia } from "../demo/urls";
-import type {
+import type { PhoneInfo,
   CaptionCatalog,
   CaptionOpts,
   CaptionText,
@@ -108,11 +108,15 @@ export const api = {
   tiktokLogin: (upload: boolean) => req<{ url: string }>("POST", "/tiktok/login", { upload }),
   tiktokDrafts: () => req<TikTokDraft[]>("GET", "/tiktok/drafts"),
   retryDraft: (id: string) => req<void>("POST", `/tiktok/drafts/${id}/retry`),
+  draftToPhone: (id: string) => req<void>("POST", `/tiktok/drafts/${id}/phone`),
+  phone: () => req<PhoneInfo>("GET", "/tiktok/phone"),
+  setPhone: (enabled: boolean) => req<PhoneInfo>("PUT", "/tiktok/phone", { enabled }),
+  testPhone: () => req<void>("POST", "/tiktok/phone/test"),
   discardDraft: (id: string) => req<void>("DELETE", `/tiktok/drafts/${id}`),
 
   watches: () => req<Watch[]>("GET", "/watches"),
   addWatch: (w: { channel: string; auto_export: boolean; top_n: number; min_virality: number; export_settings: Partial<ExportSettings>; mode: Watch["mode"]; clips_per_day: number; tiktok_account_id: string }) => req<Watch>("POST", "/watches", w),
-  updateWatch: (id: string, w: Partial<Pick<Watch, "enabled" | "auto_export" | "top_n" | "min_virality" | "export_settings" | "mode" | "clips_per_day" | "tiktok_account_id">>) => req<Watch>("PATCH", `/watches/${id}`, w),
+  updateWatch: (id: string, w: Partial<Pick<Watch, "enabled" | "auto_export" | "top_n" | "min_virality" | "export_settings" | "mode" | "clips_per_day" | "tiktok_account_id" | "tiktok_handle">>) => req<Watch>("PATCH", `/watches/${id}`, w),
   deleteWatch: (id: string) => req<void>("DELETE", `/watches/${id}`),
   checkWatch: (id: string) => req<Watch>("POST", `/watches/${id}/check`),
   processLatest: (id: string) => req<{ project_id: string; vod: { id: string; title: string } }>("POST", `/watches/${id}/process-latest`),

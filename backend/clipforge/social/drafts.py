@@ -2,7 +2,7 @@
 
 Veröffentlicht wird hier nichts: Der Kontoinhaber öffnet die Benachrichtigung in der TikTok-App, prüft den Clip und
 postet ihn selbst. TikTok nimmt höchstens 5 noch nicht gepostete Entwürfe in 24 Stunden an und übernimmt auf diesem
-Weg keinen Beschreibungstext. Weitere Clips warten; der neueste ist immer zuerst dran.
+Weg keinen Beschreibungstext, der kommt auf Wunsch als Benachrichtigung aufs Handy (phone.py). Weitere Clips warten; der neueste ist immer zuerst dran.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from sqlmodel import Session, col, select
 from ..core.errors import ClipError, ErrorCode
 from ..db.models import Clip, Export, Project, TikTokAccount, TikTokDraft, Watch
 from ..db.session import session_scope
-from . import tiktok
+from . import phone, tiktok
 
 log = logging.getLogger("clipforge.drafts")
 
@@ -117,6 +117,12 @@ def _refresh(d: TikTokDraft, now: datetime) -> None:
         _save(d.id, status="error", error=f"TikTok hat den Clip abgelehnt ({data.get('fail_reason') or 'ohne Grund'}).")
     elif st == "SEND_TO_USER_INBOX":
         _save(d.id, status="inbox")
+        if d.status == "processing" and phone.enabled():
+            try:
+                to_phone(d.id)
+            except ClipError as e:  # Der Entwurf liegt trotzdem bei TikTok
+                log.warning("Text für Entwurf %s: %s %s", d.id, e.message, e.detail)
+                _save(d.id, error=f"{e.message} {e.hint}")
     elif st == "PUBLISH_COMPLETE":
         _save(d.id, status="posted")
         # Der Feldname ist in TikToks Schnittstelle so geschrieben
@@ -184,6 +190,26 @@ def tick() -> None:
             _send_waiting(account_id, now)
 
 
+def _text(s: Session, d: TikTokDraft) -> str:
+    """Fertiger Beschreibungstext, immer mit dem aktuellen Stand von Clip und Kanal."""
+    e = s.get(Export, d.export_id)
+    c = s.get(Clip, e.clip_id) if e else None
+    w = s.exec(select(Watch).where(Watch.channel == d.channel)).first() if d.channel else None
+    handle = w.tiktok_handle if w else phone.HANDLES.get(d.channel, "")
+    return phone.post_text(d.title, (c.post if c else None) or {}, d.channel, handle)
+
+
+def to_phone(draft_id: str) -> None:
+    with session_scope() as s:
+        d = s.get(TikTokDraft, draft_id)
+        if not d:
+            raise ClipError(ErrorCode.NOT_FOUND, "Entwurf nicht gefunden.")
+        text, at_tiktok = _text(s, d), d.status == "inbox"
+    phone.send_text("Clip liegt im TikTok-Postfach" if at_tiktok else "Text für TikTok", text)
+    if at_tiktok:
+        _save(draft_id, error="")
+
+
 def listing(s: Session, limit: int = 30) -> list[dict]:
     """Neueste zuerst, mit fertigem Beschreibungstext zum Einfügen in TikTok."""
     rows = s.exec(select(TikTokDraft).order_by(col(TikTokDraft.created_at).desc()).limit(limit)).all()
@@ -191,11 +217,7 @@ def listing(s: Session, limit: int = 30) -> list[dict]:
     out = []
     for d in rows:
         e = s.get(Export, d.export_id)
-        c = s.get(Clip, e.clip_id) if e else None
-        post = (c.post if c else None) or {}
-        tags = " ".join(f"#{h}" for h in post.get("hashtags", []))
-        text = "\n\n".join(x for x in (post.get("title") or d.title, post.get("description", ""), tags) if x)
-        out.append({**d.model_dump(mode="json", exclude={"publish_id"}), "text": text,
+        out.append({**d.model_dump(mode="json", exclude={"publish_id"}), "text": _text(s, d),
                     "account": accounts.get(d.account_id, ""), "has_file": bool(e and e.path)})
     return out
 

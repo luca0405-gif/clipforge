@@ -116,6 +116,7 @@ class Watch(SQLModel, table=True):
     mode: str = "vod"  # vod | clips
     clips_per_day: int = 1  # nur „clips“: höchstens so viele Clips in 24 Stunden
     tiktok_account_id: str = ""  # nur „clips“: fertige Clips als Entwurf an dieses Konto senden; leer = nicht senden
+    tiktok_handle: str = ""  # TikTok-Name des Streamers ohne @, wird im Beschreibungstext genannt
     # Schon geholte Clips: [{slug, created, picked_at, project_id}]
     seen_clips: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     status: str = "idle"  # idle | live | waiting_vod | processing | error
