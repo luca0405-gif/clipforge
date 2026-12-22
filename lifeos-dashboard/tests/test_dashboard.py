@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -39,13 +40,21 @@ def ohne_claude(monkeypatch):
     monkeypatch.setattr(agenten.shutil, "which", lambda _: None)
 
 
+def alle_melden(repo, threads=THREADS):
+    return agenten_melden.melde(repo, lambda alt, jetzt: agenten.aus_threads(threads, "chan_1", alt, jetzt))
+
+
+def einen_melden(repo, i, state, text=""):
+    t = {"thread_id": i, "state": state, "title": "Einzeln"}
+    return agenten_melden.melde(repo, lambda alt, jetzt: agenten.mit_thread(alt, t, "chan_1", text, jetzt))
+
+
 def test_melden_und_lesen(klone):
     cloud, pc = klone
     assert agenten.alle(pc)["cloud"]["fehler"] == "Es wurde noch kein Stand gemeldet"
-    agenten_melden.melde(cloud, THREADS, "chan_1", {"t1": "Welche zuerst?"})
+    alle_melden(cloud)
     a = agenten.alle(pc)
     assert [(x["id"], x["stand"]) for x in a["agenten"]] == [("t1", "wartet"), ("t2", "arbeitet"), ("t3", "fertig")]
-    assert a["agenten"][0]["text"] == "Welche zuerst?"
     assert a["agenten"][0]["link"] == "https://claude.ai/code/project/chan_1?thread=t1"
     assert a["cloud"]["fehler"] == "" and a["pc"]["fehler"]
     # Arbeitsordner und Zweig des meldenden Threads bleiben, wie sie waren
@@ -53,30 +62,48 @@ def test_melden_und_lesen(klone):
     assert git(cloud, "branch", "--list") == ""
 
 
-def test_text_bleibt_nur_bei_gleichem_stand(klone):
+def test_einzelmeldung_aendert_nur_diesen_thread(klone):
     cloud, pc = klone
-    agenten_melden.melde(cloud, THREADS, "c", {"t1": "Frage", "t2": "Baut"})
-    agenten_melden.melde(pc, [THREADS[0], {**THREADS[1], "state": "done"}], "c", {})
-    texte = {a["id"]: a["text"] for a in agenten.alle(cloud)["agenten"]}
-    assert texte == {"t1": "Frage", "t2": ""}
-    assert git(pc, "rev-list", "--count", f"refs/remotes/origin/{agenten.ZWEIG}") == "2"
+    vorher = alle_melden(cloud)
+    einen_melden(pc, "t2", "blocked", "Welche Farbe?")
+    a = agenten.alle(cloud)
+    assert {x["id"]: x["stand"] for x in a["agenten"]} == {"t1": "wartet", "t2": "wartet", "t3": "fertig"}
+    assert a["cloud"]["gemeldet"] == vorher["gemeldet"]
+    # Der Text überlebt die nächste Gesamtmeldung, bis sich der Stand ändert
+    alle_melden(cloud, [{**THREADS[1], "state": "blocked"}])
+    assert agenten.alle(pc)["agenten"][0]["text"] == "Welche Farbe?"
+    alle_melden(cloud, [{**THREADS[1], "state": "done"}])
+    assert agenten.alle(pc)["agenten"][0]["text"] == ""
 
 
 def test_gleichzeitige_meldung_geht_nicht_verloren(klone, monkeypatch):
     cloud, pc = klone
-    agenten_melden.melde(cloud, THREADS, "c", {})
+    alle_melden(cloud)
     echt, einmal = agenten_melden.hole_stand, []
 
     def dazwischen(repo, zweig):
         stand = echt(repo, zweig)
         if not einmal:
             einmal.append(1)
-            agenten_melden.melde(pc, THREADS, "c", {"t2": "vom anderen"})
+            einen_melden(pc, "t9", "working", "vom anderen")
         return stand
 
     monkeypatch.setattr(agenten_melden, "hole_stand", dazwischen)
-    agenten_melden.melde(cloud, THREADS, "c", {})
-    assert {a["id"]: a["text"] for a in agenten.alle(pc)["agenten"]}["t2"] == "vom anderen"
+    einen_melden(cloud, "t8", "working")
+    assert {"t8", "t9"} <= {a["id"] for a in agenten.alle(pc)["agenten"]}
+
+
+def test_aufruf_mit_antwort_von_list_threads(klone):
+    cloud, pc = klone
+    skript = Path(agenten_melden.__file__)
+    befehl = [sys.executable, str(skript), "--repo", str(cloud), "--projekt", "chan_1"]
+    r = subprocess.run(
+        [*befehl, "--ohne", "t3"], input=json.dumps({"sessions": THREADS}), text=True, capture_output=True
+    )
+    assert r.returncode == 0, r.stderr
+    r = subprocess.run([*befehl, "--thread", "t1", "done", "Clips finden", ""], text=True, capture_output=True)
+    assert r.returncode == 0, r.stderr
+    assert {a["id"]: a["stand"] for a in agenten.alle(pc)["agenten"]} == {"t1": "fertig", "t2": "arbeitet"}
 
 
 def test_alte_meldung_wird_gekennzeichnet(monkeypatch):

@@ -68,7 +68,7 @@ def hole_stand(repo: Path, zweig: str = ZWEIG) -> dict | None:
         raise AgentenFehler("Der gemeldete Stand ist unlesbar") from e
 
 
-def aus_threads(threads: list[dict], projekt: str, texte: dict[str, str], alt: dict | None, jetzt: datetime) -> dict:
+def aus_threads(threads: list[dict], projekt: str, alt: dict | None, jetzt: datetime) -> dict:
     """Baut den Stand aus der Thread-Liste des Projekts. Texte bleiben stehen, solange sich der Stand nicht ändert."""
     vorher = {a["id"]: a for a in (alt or {}).get("agenten", [])}
     agenten = []
@@ -80,12 +80,21 @@ def aus_threads(threads: list[dict], projekt: str, texte: dict[str, str], alt: d
                 "id": i,
                 "name": t.get("title") or "Ohne Titel",
                 "stand": stand,
-                "text": texte.get(i, v.get("text", "") if v.get("stand") == stand else ""),
+                "text": v.get("text", "") if v.get("stand") == stand else "",
                 "seit": t.get("last_activity_at"),
                 "link": f"https://claude.ai/code/project/{projekt}?thread={i}",
             }
         )
     return {"gemeldet": jetzt.isoformat(timespec="seconds"), "agenten": agenten}
+
+
+def mit_thread(alt: dict | None, thread: dict, projekt: str, text: str, jetzt: datetime) -> dict:
+    """Ändert nur einen Thread im letzten Stand, alle anderen bleiben."""
+    neu = aus_threads([{**thread, "last_activity_at": jetzt.isoformat(timespec="seconds")}], projekt, None, jetzt)
+    neu["agenten"][0]["text"] = text
+    andere = [a for a in (alt or {}).get("agenten", []) if a["id"] != thread["thread_id"]]
+    # „gemeldet“ gilt für die ganze Liste. Eine Einzelmeldung sagt nichts über die anderen Threads.
+    return {"gemeldet": (alt or neu)["gemeldet"], "agenten": neu["agenten"] + andere}
 
 
 def cloud_agenten(repo: Path | None, zweig: str = ZWEIG) -> tuple[list[dict], dict]:

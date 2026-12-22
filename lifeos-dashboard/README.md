@@ -25,7 +25,10 @@ Ohne `?demo` erscheinen nur echte Zahlen oder der Hinweis, dass etwas noch nicht
 
 ## Agenten-Stand
 
-- **Cloud:** Claude bietet dafür keine Schnittstelle. Ein Thread des Projekts ruft `list_threads` auf und gibt die Antwort an `agenten_melden.py` weiter. Das Skript schreibt `agenten.json` auf den Zweig `agenten-status`, das Dashboard holt sie mit `git fetch`. Der Stand ist so frisch wie die letzte Meldung, deren Zeit immer angezeigt wird. Nach drei Stunden erscheint ein Hinweis.
+- **Cloud:** Claude bietet dafür keine Schnittstelle, deshalb wird gemeldet. `agenten_melden.py` schreibt `agenten.json` auf den Zweig `agenten-status`, das Dashboard holt sie höchstens einmal pro Minute mit `git fetch`. Luca möchte, dass die Meldungen immer kommen:
+  - Jeder Thread meldet sich selbst, wenn er anfängt, auf Luca wartet oder fertig ist (`--thread`).
+  - Eine geplante Aufgabe meldet stündlich alle Threads (Antwort von `list_threads`). Das fängt abgebrochene Threads auf, die sich nicht mehr melden. Kürzer als stündlich lassen geplante Aufgaben normalerweise nicht zu.
+  - Angezeigt wird die Zeit der letzten Gesamtmeldung. Nach drei Stunden erscheint ein Hinweis.
 - **PC:** `claude agents --json`, live.
 
 ## Einnahmen
