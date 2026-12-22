@@ -121,6 +121,28 @@ In der Bibliothek trägst du pro Export den Link zum veröffentlichten Beitrag e
 
 Instagram liefert Aufrufe oft nur angemeldet: dafür in den Einstellungen „Cookies aus Browser“ setzen.
 
+### TikTok-Auswertung
+
+Seite **TikTok**: Aufrufe, Likes, Kommentare, Geteilt, Gespeichert, Engagement und Zuwachs (24 Std./7 Tage) für jedes hochgeladene Video, dazu neue Aufrufe pro Tag und der Verlauf je Video. Mehrere Konten sind möglich. Videos, deren Link in der Bibliothek eingetragen ist, zeigen zusätzlich ihren Viralitäts-Score.
+
+| Weg | Voraussetzung | Liefert |
+|---|---|---|
+| **Nutzername** | öffentliches Profil, kein Login | alle Kennzahlen inkl. Gespeichert (über yt-dlp; kann ausfallen, wenn TikTok die Webseite ändert) |
+| **Offizielle Anmeldung** | eigene App auf developers.tiktok.com (Sandbox reicht für eigene Konten) | Display API v2: Aufrufe, Likes, Kommentare, Geteilt |
+
+- Abruf im selben Intervall wie das Score-Feedback (Standard 6 Std.), solange ClipForge läuft, oder über „Aktualisieren“.
+- TikTok liefert nur den aktuellen Stand. Den Verlauf zeichnet ClipForge ab dem Verbinden selbst auf; „–“ heißt: Für diesen Zeitraum fehlt noch ein Vergleichsstand.
+- Wiedergabezeit, Zuschauerbindung und Traffic-Quellen gibt es auf beiden Wegen nicht, nur in TikTok Studio.
+- Client Secret und Zugangstokens liegen lokal im Datenordner (`settings.json`, `clipforge.db`) und werden nie an den Browser gesendet.
+
+**Im LifeOS-Dashboard anzeigen:** Diese Endpunkte sind für `http://127.0.0.1:8000` und `http://localhost:8000` freigegeben (Einstellung `dashboard_origins`, Umgebungsvariable `CLIPFORGE_DASHBOARD_ORIGINS`). ClipForge muss dafür laufen.
+
+| Endpunkt | Inhalt |
+|---|---|
+| `GET http://127.0.0.1:8765/api/tiktok/overview?days=28&account=<id>` | `accounts`, `totals`, `daily` (neue Aufrufe pro Tag), `videos` mit allen Kennzahlen, `synced_at` |
+| `GET http://127.0.0.1:8765/api/tiktok/videos/<id>` | ein Video mit `history` |
+| `POST http://127.0.0.1:8765/api/tiktok/sync` | Zahlen jetzt abrufen (ohne Body senden) |
+
 ### Auto-Watch (Twitch)
 
 Unter **Live → Auto-Watch** Kanäle hinzufügen. ClipForge prüft sie alle 2 Minuten (anonym, kein API-Schlüssel). Endet ein Stream, wird das neue VOD gesucht (Twitch braucht dafür oft einige Minuten), als Projekt angelegt und mit Chat, Audio und Transkript analysiert. Mit **Auto-Export** werden danach die besten *N* Clips ab einem Mindest-Score in deinem Wunschformat gerendert – inklusive Titel, Beschreibung und Hashtags. „Neuestes VOD clippen“ verarbeitet das letzte VOD sofort. Voraussetzung: ClipForge läuft, und der Kanal hat öffentliche VODs.

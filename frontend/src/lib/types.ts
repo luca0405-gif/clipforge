@@ -241,3 +241,23 @@ export type Calibration = {
   correlation_after: number | null;
   updated_at: string | null;
 };
+
+type TikTokMetrics = { views: number | null; likes: number | null; comments: number | null; shares: number | null; saves: number | null };
+export type TikTokAccount = {
+  id: string; source: "public" | "api"; username: string; display_name: string; avatar_url: string; error: string; synced_at: string | null;
+};
+export type TikTokVideo = TikTokMetrics & {
+  id: string; account_id: string; title: string; url: string; cover_url: string; duration: number;
+  posted_at: string | null; updated_at: string; listed: boolean;
+  views_24h: number | null; views_7d: number | null; engagement: number | null; vs_median: number | null;
+  clip: { export_id: string; project_id: string; title: string; virality: number } | null;
+};
+export type TikTokVideoDetail = TikTokVideo & { history: (TikTokMetrics & { at: string })[] };
+export type TikTokOverview = {
+  accounts: TikTokAccount[];
+  totals: TikTokMetrics & { views_24h: number | null; views_7d: number | null; videos: number; engagement: number | null };
+  daily: { date: string; views: number; covers_days: number }[];
+  videos: TikTokVideo[];
+  tracking_since: string | null;
+  synced_at: string | null;
+};

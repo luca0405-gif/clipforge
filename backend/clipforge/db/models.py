@@ -118,3 +118,50 @@ class Watch(SQLModel, table=True):
     last_project_id: str = ""
     error: str = ""
     created_at: datetime = Field(default_factory=_now)
+
+
+class TikTokAccount(SQLModel, table=True):
+    """Verbundenes TikTok-Konto: öffentliches Profil (public) oder offizielle Anmeldung (api)."""
+    id: str = Field(default_factory=_id, primary_key=True)
+    source: str = "public"
+    username: str = Field(default="", index=True)
+    display_name: str = ""
+    avatar_url: str = ""
+    open_id: str = Field(default="", index=True)
+    access_token: str = ""
+    refresh_token: str = ""
+    token_expires_at: datetime | None = None
+    error: str = ""
+    synced_at: datetime | None = None
+    created_at: datetime = Field(default_factory=_now)
+
+
+class TikTokVideo(SQLModel, table=True):
+    """Aktueller Stand eines hochgeladenen TikTok-Videos."""
+    id: str = Field(primary_key=True)  # TikTok-Video-ID
+    account_id: str = Field(index=True)
+    title: str = ""
+    url: str = ""
+    cover_url: str = ""
+    duration: float = 0.0
+    posted_at: datetime | None = None
+    views: int | None = None
+    likes: int | None = None
+    comments: int | None = None
+    shares: int | None = None
+    saves: int | None = None  # nur über das öffentliche Profil
+    listed: bool = True  # False: beim letzten vollständigen Abruf nicht mehr im Profil
+    first_seen_at: datetime = Field(default_factory=_now)
+    updated_at: datetime = Field(default_factory=_now)
+
+
+class TikTokSnapshot(SQLModel, table=True):
+    """Zwischenstand der Zahlen eines Videos; daraus entsteht der Verlauf."""
+    id: int | None = Field(default=None, primary_key=True)
+    video_id: str = Field(index=True)
+    at: datetime = Field(index=True)
+    views: int | None = None
+    likes: int | None = None
+    comments: int | None = None
+    shares: int | None = None
+    saves: int | None = None

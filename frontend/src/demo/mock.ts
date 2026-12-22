@@ -507,6 +507,13 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
     }
     if (c === "stats") { ex.published.forEach((p) => { p.views = Math.round((p.views ?? 1000) * (1.05 + rnd() * 0.4)); p.fetched_at = now(); }); return ex; }
   }
+  if (a === "tiktok") {
+    if (b === "overview") {
+      const none = { views: null, likes: null, comments: null, shares: null, saves: null };
+      return { accounts: [], totals: { ...none, views_24h: null, views_7d: null, videos: 0, engagement: null }, daily: [], videos: [], tracking_since: null, synced_at: null };
+    }
+    throw notInDemo("TikTok verbinden");
+  }
   if (a === "feedback") {
     if (b === "calibrate" || b === "refresh") {
       if (db.calibration.samples >= db.calibration.min_samples) {

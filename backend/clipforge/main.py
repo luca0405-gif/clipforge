@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .api.routes import router
+from .api.tiktok_routes import router as tiktok_router
 from .core.config import get_settings
 from .core.errors import ClipError
 from .db.session import get_engine
@@ -71,6 +72,7 @@ def create_app() -> FastAPI:
                                                                 "hint": "", "detail": ""}})
 
     app.include_router(router)
+    app.include_router(tiktok_router)
 
     dist = _frontend_dist()
     if dist:

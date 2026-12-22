@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     # Highlights nach Inhalt mit Claude auswählen (kostet pro Analyse) – deshalb standardmäßig aus
     ai_highlights: Literal["off", "claude"] = "off"
     audio_events: bool = True  # Lachen, Schreie und Jubel im Ton erkennen (lokal, kostenlos)
+    # TikTok-Auswertung: eigene TikTok-App für die offizielle Anmeldung (ohne geht das öffentliche Profil)
+    tiktok_client_key: str = ""
+    tiktok_client_secret: str = ""
+    # Adressen (kommagetrennt), die die TikTok-Auswertung direkt im Browser abrufen dürfen: LifeOS-Dashboard
+    dashboard_origins: str = "http://127.0.0.1:8000,http://localhost:8000"
     # auto: Grafikkarte (NVENC/QSV/AMF) nutzen, wenn vorhanden – auch im Preset „Maximal“
     prefer_gpu: bool = True
     max_parallel_renders: int = 1
@@ -84,6 +89,7 @@ class Settings(BaseSettings):
     EDITABLE: ClassVar[tuple[str, ...]] = (
         "proxy_height", "export_max_height", "cookies_file", "cookies_from_browser", "whisper_model",
         "whisper_language", "whisper_device", "encoder", "prefer_gpu", "ai_metadata", "anthropic_api_key", "ai_highlights", "audio_events", "watch_interval", "stats_interval_hours", "quality", "cleanup_auto", "keep_sources_days", "temp_max_age_hours", "storage_limit_gb", "ffmpeg_path", "ffprobe_path", "twitch_downloader_path",
+        "tiktok_client_key", "tiktok_client_secret", "dashboard_origins",
     )
 
     def editable_dict(self) -> dict:

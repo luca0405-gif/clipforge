@@ -61,7 +61,7 @@ async def system() -> dict:
     return await asyncio.to_thread(system_report)
 
 
-SECRET_KEYS = ("anthropic_api_key", "youtube_api_key")
+SECRET_KEYS = ("anthropic_api_key", "youtube_api_key", "tiktok_client_secret")
 MASK = "••••"
 
 

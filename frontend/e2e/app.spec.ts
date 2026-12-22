@@ -113,3 +113,33 @@ test("Score-Begründung in Liste und Editor, Speicher-Karte", async ({ page }) =
   await card.getByRole("button", { name: "Vorschau" }).click();
   await expect(page.getByTestId("cleanup-preview")).toBeVisible();
 });
+
+test("TikTok-Auswertung: Zahlen pro Video, Sortierung, Verlauf und Verbinden", async ({ page }) => {
+  const video = (id: string, views: number, extra = {}) => ({
+    id, account_id: "a", title: `Clip ${id}`, url: `https://www.tiktok.com/@kanal/video/${id}`, cover_url: "", duration: 20,
+    posted_at: `2026-12-0${id}T12:00:00+00:00`, updated_at: "2026-12-10T12:00:00+00:00", listed: true, views, likes: 10, comments: 1, shares: 1, saves: null,
+    views_24h: null, views_7d: 50, engagement: 1.2, vs_median: 1, clip: null, ...extra,
+  });
+  const videos = [video("2", 1000), video("1", 5000)];
+  await page.route("**/api/tiktok/overview*", (r) => r.fulfill({ json: {
+    accounts: [{ id: "a", source: "public", username: "kanal", display_name: "Kanal", avatar_url: "", error: "", synced_at: "2026-12-10T12:00:00+00:00" }],
+    totals: { views: 6000, likes: 20, comments: 2, shares: 2, saves: null, views_24h: null, views_7d: 100, videos: 2, engagement: 0.4 },
+    daily: [{ date: "2026-12-09", views: 40, covers_days: 1 }, { date: "2026-12-10", views: 60, covers_days: 1 }],
+    videos, tracking_since: "2026-12-08T12:00:00+00:00", synced_at: "2026-12-10T12:00:00+00:00" } }));
+  await page.route("**/api/tiktok/videos/1", (r) => r.fulfill({ json: { ...videos[1], history: [
+    { at: "2026-12-08T12:00:00+00:00", views: 4000 }, { at: "2026-12-10T12:00:00+00:00", views: 5000 }] } }));
+  await page.getByRole("link", { name: "TikTok" }).click();
+  await expect(page.getByTestId("tiktok-stats")).toContainText("6.000");
+  await expect(page.getByTestId("daily-chart")).toBeVisible();
+  const rows = page.getByTestId("tiktok-row");
+  await expect(rows.first()).toContainText("Clip 2");
+  await page.getByRole("button", { name: "Aufrufe", exact: true }).click();
+  await expect(rows.first()).toContainText("Clip 1");
+  await rows.first().click();
+  await expect(page.getByTestId("history-chart")).toBeVisible();
+  await page.getByRole("button", { name: "Schließen" }).click();
+  await page.getByRole("button", { name: "Konten" }).click();
+  await page.getByTestId("tiktok-username").fill("a b");
+  await page.locator(".dialog").getByRole("button", { name: "Verbinden", exact: true }).click();
+  await expect(page.getByText(/kein gültiger TikTok-Nutzername/)).toBeVisible();
+});
