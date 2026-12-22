@@ -4,7 +4,7 @@ from __future__ import annotations
 from sqlmodel import Session, col, select
 
 from ..api.schemas import ExportRequest
-from ..db.models import Clip, Project, Watch
+from ..db.models import Clip, Export, Project, Watch
 
 # Hängen vom Bild des einzelnen Clips ab und werden deshalb nicht auf andere übertragen
 PER_CLIP = {"focus_x", "focus_y", "content", "facecam", "range", "headline"}
@@ -28,10 +28,13 @@ def hold(s: Session, c: Clip, settings: dict | None = None) -> None:
     s.add(c)
 
 
-def rows(s: Session) -> list[tuple[Clip, Project]]:
-    """Wartende Clips, auf Twitch zuletzt erstellte zuerst."""
+def rows(s: Session, removed: bool = False) -> list[tuple[Clip, Project]]:
+    """Wartende Clips, auf Twitch zuletzt erstellte zuerst. removed: stattdessen die aussortierten, nie erstellten."""
     found = s.exec(select(Clip, Project).join(Project, col(Project.id) == col(Clip.project_id))
-                   .where(col(Clip.waiting).is_(True))).all()
+                   .where(col(Clip.waiting).is_(not removed))).all()
+    if removed:
+        made = set(s.exec(select(Export.clip_id)).all())
+        found = [(c, p) for c, p in found if c.settings and p.meta.get("watch_id") and c.id not in made]
     return sorted(found, key=lambda x: x[1].meta.get("clip_created_at") or x[0].created_at.isoformat(), reverse=True)
 
 
@@ -39,12 +42,12 @@ def title(c: Clip) -> str:
     return (c.post or {}).get("title") or c.title
 
 
-def listing(s: Session) -> list[dict]:
+def listing(s: Session, removed: bool = False) -> list[dict]:
     return [{"id": c.id, "project_id": p.id, "title": title(c), "channel": p.channel, "duration": c.end - c.start,
              "clip_created_at": p.meta.get("clip_created_at"), "settings": c.settings,
              "reasons": (p.meta.get("choice") or {}).get("reasons") or [],
              "thumb_url": p.thumbnail or (f"/api/projects/{p.id}/thumb" if p.has_proxy else ""),
-             "path": f"/p/{p.id}?tab=export"} for c, p in rows(s)]
+             "path": f"/p/{p.id}?tab=export"} for c, p in rows(s, removed)]
 
 
 def apply(s: Session, settings: dict, future: bool) -> int:

@@ -185,6 +185,8 @@ test("Wartende Clips: Übersicht und Erstellen", async ({ page }) => {
     settings: { aspect: "9:16", captions: "beast" }, reasons: ["4 weitere Clips derselben Szene"], thumb_url: "", path: `/p/${id}?tab=export` }));
   const sent: unknown[] = [];
   await page.route("**/api/waiting", (r) => r.fulfill({ json: rows }));
+  const removed = [{ ...rows[0], id: "z", title: "Weg" }];
+  await page.route("**/api/waiting?removed=true", (r) => r.fulfill({ json: removed }));
   await page.route("**/api/waiting/export", (r) => {
     const ids = r.request().postDataJSON().clip_ids as string[] | null;
     sent.push(ids);
@@ -200,6 +202,8 @@ test("Wartende Clips: Übersicht und Erstellen", async ({ page }) => {
   await page.getByTestId("waiting-clip").first().getByRole("button", { name: "Erstellen", exact: true }).click();
   await expect(page.getByTestId("waiting-clip")).toHaveCount(1);
   await page.getByRole("button", { name: "Clip erstellen" }).click();
-  await expect(page.getByTestId("waiting")).toHaveCount(0);
+  await expect(page.getByTestId("waiting-clip")).toHaveCount(0);
+  await page.getByRole("button", { name: "Aussortiert (1) anzeigen" }).click();
+  await expect(page.getByRole("button", { name: "Zurückholen" })).toBeVisible();
   expect(sent).toEqual([["a"], null]);
 });

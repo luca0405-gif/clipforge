@@ -456,9 +456,9 @@ def export_clip(cid: str, body: schemas.ExportRequest, s: Session = Depends(get_
 
 # ------------------------------------------------------------------------------------------ Wartende Clips
 @router.get("/waiting")
-def list_waiting(s: Session = Depends(get_session)) -> list[dict]:
-    """Geholte Clips, die noch nicht erstellt sind."""
-    return waiting.listing(s)
+def list_waiting(removed: bool = False, s: Session = Depends(get_session)) -> list[dict]:
+    """Geholte Clips, die noch nicht erstellt sind; removed=true: aussortierte, zum Zurückholen."""
+    return waiting.listing(s, removed)
 
 
 @router.put("/waiting/settings")

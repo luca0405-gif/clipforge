@@ -74,6 +74,7 @@ export const api = {
   rescore: (pid: string) => req<Clip[]>("POST", `/projects/${pid}/rescore`),
   deleteClip: (id: string) => req<void>("DELETE", `/clips/${id}`),
   waiting: () => req<WaitingClip[]>("GET", "/waiting"),
+  removedWaiting: () => req<WaitingClip[]>("GET", "/waiting?removed=true"),
   applyWaiting: (settings: ExportSettings, future: boolean) => req<{ updated: number }>("PUT", "/waiting/settings", { settings, future }),
   exportWaiting: (clip_ids?: string[]) => req<Export[]>("POST", "/waiting/export", { clip_ids: clip_ids ?? null }),
   exportClip: (id: string, s: ExportSettings) => req<Export>("POST", `/clips/${id}/export`, s),

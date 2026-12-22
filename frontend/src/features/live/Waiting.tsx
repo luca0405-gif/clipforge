@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clock, Rocket, SlidersHorizontal, X } from "lucide-react";
+import { Clock, Rocket, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "../../components/toasts";
 import { Button } from "../../components/ui";
@@ -14,6 +15,9 @@ export function Waiting() {
   const nav = useNavigate();
   const m = useMotion();
   const q = useQuery({ queryKey: ["waiting"], queryFn: api.waiting, refetchInterval: 10000 });
+  const removed = useQuery({ queryKey: ["waiting", "removed"], queryFn: api.removedWaiting, refetchInterval: 30000 });
+  const [open, setOpen] = useState(false);
+  const back = useMutation({ mutationFn: (id: string) => api.updateClip(id, { waiting: true }), onSuccess: () => refresh(), onError: (e: Error) => toast.error(e) });
   const styles = useQuery({ queryKey: ["caption-styles"], queryFn: api.captionStyles, staleTime: Infinity });
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["waiting"] }); void qc.invalidateQueries({ queryKey: ["exports"] }); };
   const run = useMutation({
@@ -23,13 +27,14 @@ export function Waiting() {
   });
   const skip = useMutation({ mutationFn: (id: string) => api.updateClip(id, { waiting: false }), onSuccess: refresh, onError: (e: Error) => toast.error(e) });
   const rows = q.data ?? [];
-  if (!rows.length) return null;
+  const out = removed.data ?? [];
+  if (!rows.length && !out.length) return null;
   const label = (id?: string) => (!id || id === "none" ? "ohne Untertitel" : `Untertitel ${styles.data?.styles.find((s) => s.id === id)?.label ?? id}`);
   return (
     <motion.section className="card glass refract col" style={{ gap: "var(--space-3)" }} {...m.list} data-testid="waiting">
       <div className="row" style={{ flexWrap: "wrap" }}>
-        <Clock size={18} style={{ color: "var(--accent)" }} /><h2 className="grow">Neue Clips warten auf dich</h2>
-        <Button variant="primary" onClick={() => run.mutate(undefined)} disabled={run.isPending}><Rocket />{rows.length === 1 ? "Clip erstellen" : `Alle ${rows.length} erstellen`}</Button>
+        <Clock size={18} style={{ color: "var(--accent)" }} /><h2 className="grow">{rows.length ? "Neue Clips warten auf dich" : "Gerade wartet kein Clip"}</h2>
+        {rows.length > 0 && <Button variant="primary" onClick={() => run.mutate(undefined)} disabled={run.isPending}><Rocket />{rows.length === 1 ? "Clip erstellen" : `Alle ${rows.length} erstellen`}</Button>}
       </div>
       <p className="muted" style={{ margin: 0, fontSize: "var(--text-sm)" }}>Erstellt wird erst, wenn du es startest. Unter „Einstellungen“ änderst du Überschrift, Untertitel und Format und kannst sie dort für alle wartenden Clips übernehmen.</p>
       <AnimatePresence initial={false}>
@@ -44,11 +49,22 @@ export function Waiting() {
             <div className="row">
               <Button size="sm" onClick={() => nav(c.path)}><SlidersHorizontal />Einstellungen</Button>
               <Button size="sm" onClick={() => run.mutate([c.id])} disabled={run.isPending}><Rocket />Erstellen</Button>
-              <Button size="sm" icon variant="ghost" aria-label="Nicht erstellen" title="Nicht erstellen" onClick={() => skip.mutate(c.id)} disabled={skip.isPending}><X /></Button>
+              <Button size="sm" icon variant="ghost" aria-label="Aussortieren" title="Aussortieren" onClick={() => skip.mutate(c.id)} disabled={skip.isPending}><X /></Button>
             </div>
           </motion.div>
         ))}
       </AnimatePresence>
+      {out.length > 0 && (
+        <div className="col" style={{ gap: "var(--space-2)" }} data-testid="removed-clips">
+          <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)} style={{ alignSelf: "flex-start" }}>Aussortiert ({out.length}) {open ? "ausblenden" : "anzeigen"}</Button>
+          {open && out.map((c) => (
+            <div key={c.id} className="row" style={{ fontSize: "var(--text-sm)" }}>
+              <span className="grow muted">{c.settings.headline || c.title} · {c.channel}</span>
+              <Button size="sm" onClick={() => back.mutate(c.id)} disabled={back.isPending}><Undo2 />Zurückholen</Button>
+            </div>
+          ))}
+        </div>
+      )}
     </motion.section>
   );
 }

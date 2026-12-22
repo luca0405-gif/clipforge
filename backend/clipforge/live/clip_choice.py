@@ -1,4 +1,4 @@
-"""Aus den frisch geholten Clips eines Kanals die besten vorschlagen, schwache weglassen."""
+"""Aus den frisch geholten Clips eines Kanals die lustigsten vorschlagen, andere weglassen."""
 from __future__ import annotations
 
 import logging
@@ -57,7 +57,7 @@ def settle(watch_id: str) -> list[str]:
             p = s.get(Project, x["project_id"])
             c = s.exec(select(Clip).where(Clip.project_id == p.id)).first() if p else None
             if p and p.status == "analyzed" and c:
-                r = clip_quality.rate(project_dir(p.id), p.duration, x.get("echoes", 0), usual)
+                r = clip_quality.rate(project_dir(p.id), p.duration, x.get("echoes", 0), usual, p.meta.get("scene_titles"))
                 rated.append((r["score"], x, p, c, r))
             elif not p or p.status == "error" or now - datetime.fromisoformat(x["picked_at"]) > PATIENCE:
                 x["state"] = "failed"

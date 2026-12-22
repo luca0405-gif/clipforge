@@ -43,6 +43,8 @@ def test_editor_export_dismiss_and_hold_again(client, held):
     assert client.post("/api/clips/ca/export", json={"captions": "none"}).json()["title"] == "Titel a"
     assert client.patch("/api/clips/cb", json={"waiting": False}).json()["waiting"] is False
     assert client.get("/api/waiting").json() == []
+    # Aussortierte lassen sich zurückholen, schon erstellte gehören nicht dazu
+    assert [x["id"] for x in client.get("/api/waiting?removed=true").json()] == ["cb"]
     # Angehaltenen Clip wieder vormerken: Einstellungen des Kanals, falls noch keine eigenen
     c = client.patch("/api/clips/cb", json={"waiting": True}).json()
     assert c["waiting"] and c["settings"]["captions"] == "beast"

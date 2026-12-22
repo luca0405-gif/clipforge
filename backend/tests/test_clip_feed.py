@@ -82,6 +82,13 @@ def test_pick_prefers_scenes_many_viewers_clipped(client, twitch):
     assert [c.slug for c, _ in clip_feed.pick(clips, seen, 5)] == ["gut"]  # dieselbe Szene nicht noch einmal
 
 
+def test_scenes_named_funny_are_checked_first(client, twitch):
+    twitch["24hr"] = [*scene("viele", 600, 6), *scene("b", 300, 5), *(entry(f"x{i}", 700 + 10 * i) for i in range(12)), entry("solo", 60)]
+    twitch["24hr"][-1]["title"] = "ich kann nicht mehr 😂"
+    clips = clip_feed.newest_clips("marli")
+    assert [c.slug for c, _ in clip_feed.pick(clips, [], 3)] == ["viele", "b", "solo"]
+
+
 def test_stream_title_is_no_scene_name(client, twitch):
     twitch["24hr"] = [entry("a", 60), entry("b", 61), entry("c", 300)]
     for e, title in zip(twitch["24hr"], ("PADEL TURNIER", "Willy klettert", "Padel Turnier"), strict=True):
@@ -94,13 +101,13 @@ def test_checks_more_than_needed_and_no_duplicates(client, twitch, submitted):
     twitch["24hr"] = [*scene("a", 600, 5), *scene("b", 60, 4), *scene("c", 90, 3)]
     w = client.post("/api/watches", json={"channel": "marli", "mode": "clips", "clips_per_day": 1}).json()
     r = client.post(f"/api/watches/{w['id']}/check").json()
-    assert r["status"] == "idle" and [(x["slug"], x["state"]) for x in r["seen_clips"]] == [("a", "checking"), ("b", "checking")]
+    assert r["status"] == "idle" and [(x["slug"], x["state"]) for x in r["seen_clips"]] == [("a", "checking"), ("b", "checking"), ("c", "checking")]
     kind, pid, payload = submitted[0]
     assert kind == "ingest" and payload["analyze_options"]["whole_clip"] and payload["analyze_options"]["choose"]
     assert client.get(f"/api/projects/{pid}").json()["url"] == "https://clips.twitch.tv/a"
     calls = twitch["calls"]
     client.post(f"/api/watches/{w['id']}/check")
-    assert len(submitted) == 2 and twitch["calls"] == calls  # erst die laufende Prüfung abwarten
+    assert len(submitted) == 3 and twitch["calls"] == calls  # erst die laufende Prüfung abwarten
 
 
 def analyzed(pid, loud, text, laughs=0, quiet=0):
@@ -123,7 +130,7 @@ def analyzed(pid, loud, text, laughs=0, quiet=0):
 
 
 def test_best_clip_is_proposed_and_dull_ones_dropped(client, twitch, submitted):
-    twitch["24hr"] = [*scene("still", 600, 8), *scene("lustig", 60, 4)]
+    twitch["24hr"] = [*scene("still", 600, 8), *scene("spaß", 60, 4)]
     w = client.post("/api/watches", json={"channel": "marli", "mode": "clips", "clips_per_day": 1, "export_settings": {"captions": "beast"}}).json()
     client.post(f"/api/watches/{w['id']}/check")
     still, funny = (j[1] for j in submitted)
@@ -160,20 +167,21 @@ def test_failed_import_does_not_block(client, twitch, submitted):
 
 
 def test_quality(tmp_path):
-    def rate(loud, words=60, laugh=0.0, usual=-20.0, start=0):
+    def rate(loud, words=60, laugh=0.0, usual=-20.0, start=0, titles=()):
         n = len(loud)
         at = [start + i * (n - start) / max(1, words) for i in range(words)]
         (tmp_path / "audio.json").write_text(json.dumps({"loudness": loud}))
         (tmp_path / "audio_events.json").write_text(json.dumps({"laugh": [laugh] * n}))
         (tmp_path / "transcript.json").write_text(json.dumps({"segments": [
             {"start": a, "end": a + 0.3, "text": "so", "words": [{"start": a, "end": a + 0.3, "word": "so"}]} for a in at]}))
-        return clip_quality.rate(tmp_path, n, 5, usual)
+        return clip_quality.rate(tmp_path, n, 5, usual, list(titles))
 
     assert not rate([-22.0] * 30)["keep"]  # normales Gespräch
     assert rate([-22.0] * 30, laugh=0.3)["keep"]
     assert not rate([-22.0] * 30, laugh=0.3, words=2)["keep"]  # Lachen ohne Gespräch
-    assert rate([-17.0] * 25 + [-13.0], words=50)["keep"]  # durchgehend laut, wie beim Sieg über den Enderdrachen
-    assert not rate([-17.0] * 25 + [-13.0], words=50, usual=-13.0)["keep"]  # für diesen Kanal normal
+    assert not rate([-17.0] * 25 + [-13.0], words=50)["keep"]  # laut, aber niemand lacht
+    named = rate([-22.0] * 30, laugh=0.1, titles=["ich lach mich tot", "x", "JUNGE 😂"])
+    assert named["keep"] and "Zuschauer nennen es lustig" in named["reasons"]
     assert "plötzlicher Ausbruch" in rate([-24.0] * 34 + [-14.0], words=44)["reasons"]
     gap = rate([-22.0] * 20 + [-80.0] * 9 + [-22.0] * 20, words=0, laugh=0.5)
     assert not gap["keep"] and "9 s Stille" in gap["reasons"]
@@ -217,6 +225,7 @@ def test_whole_clip_is_cut_and_queued(client, twitch, sample_video, tmp_path, mo
         {"start": 1, "end": 3, "text": "Was war das denn bitte?", "words": []}]})
     aid = add_account()
     twitch["24hr"] = scene("neu", 6, 6, duration=9)
+    monkeypatch.setattr(clip_quality, "MIN_LAUGH", 0.0)
     monkeypatch.setattr(clip_quality, "MIN_SCORE", 0.0)  # Testton hat keine Reaktionen
     w = client.post("/api/watches", json={"channel": "marli", "mode": "clips", "tiktok_account_id": aid, "export_settings": {
         "layout": "crop", "captions": "none", "quality": "fast"}}).json()

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from itertools import islice
 
+from ..analysis.clip_quality import funny_names
 from ..core.errors import ClipError
 from ..sources.url_parser import parse_source
 
@@ -92,12 +93,14 @@ def pick(clips: list[FeedClip], seen: list[dict], n: int, now: datetime | None =
     # Mittelwert je Szene, nicht je Clip, sonst zählen große Szenen mehrfach
     usual = sum(n / (n + 1) for n in counts.values()) / max(1e-9, sum(1 / (n + 1) for n in counts.values()))
     least = min(MAX_ECHOES, max(MIN_ECHOES, round(usual))) if len(clips) > FEW_CLIPS else 0
-    ranked = sorted(clips, key=lambda c: (-counts[c.slug], abs(c.duration - IDEAL_SECONDS) > 15, -c.created.timestamp()))
+    # Nennen Zuschauer die Szene lustig, kommt sie früher dran und auch ohne viele weitere Clips in die Prüfung
+    rank = {c.slug: counts[c.slug] + 4 * min(2, funny_names(scene_titles(c, clips))) for c in clips}
+    ranked = sorted(clips, key=lambda c: (-rank[c.slug], abs(c.duration - IDEAL_SECONDS) > 15, -c.created.timestamp()))
     out: list[tuple[FeedClip, int]] = []
     for c in ranked:
         if len(out) >= n:
             break
-        if counts[c.slug] < least or now - c.created < SETTLED:  # die Szene kann gerade noch geclippt werden
+        if rank[c.slug] < least or now - c.created < SETTLED:  # die Szene kann gerade noch geclippt werden
             continue
         if c.slug in slugs or c.duration < MIN_SECONDS or any(abs(c.created - t) < SAME_MOMENT for t in times):
             continue

@@ -28,7 +28,7 @@ from . import clip_choice, clip_feed
 log = logging.getLogger("clipforge.watcher")
 CHANNEL_RE = re.compile(r"^[a-z0-9_]{3,25}$")
 VOD_WAIT = timedelta(minutes=45)
-EXTRA_CHECKS = 4
+EXTRA_CHECKS = 6
 CLIP_INTERVAL = timedelta(minutes=10)  # die Clip-Liste großer Kanäle braucht viele Anfragen
 
 
@@ -119,8 +119,8 @@ def poll_clips(w: Watch, now: datetime, extra: bool = False) -> None:
         free = w.clips_per_day - clip_choice.used(w, now, s)
         fresh = sum(now - datetime.fromisoformat(x["picked_at"]) < clip_feed.DAY for x in w.seen_clips)
     seen = list(w.seen_clips)
-    # Mehr prüfen als nötig, damit schwache wegfallen können; je Tag höchstens das Vierfache
-    want = min(2 * free, 4 * w.clips_per_day - fresh) if free > 0 and not clip_choice.pending(w) else 0
+    # Mehr prüfen als nötig, damit schwache wegfallen können; je Tag höchstens das Sechsfache
+    want = min(3 * free, 6 * w.clips_per_day - fresh) if free > 0 and not clip_choice.pending(w) else 0
     if extra and not clip_choice.pending(w):
         want = EXTRA_CHECKS
     clips = clip_feed.newest_clips(w.channel) if want > 0 else []
