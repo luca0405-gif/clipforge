@@ -39,3 +39,21 @@ export function detectPlatform(url: string): "youtube" | "twitch" | "local" | nu
   if (/^([a-z]:[\\/]|\/|file:)/.test(u)) return "local";
   return null;
 }
+
+/** Zahlen vollständig mit Tausenderpunkt, ab einer Million kurz (1,2 Mio.). */
+export function fmtCount(n: number): string {
+  return n.toLocaleString("de-DE", Math.abs(n) < 1_000_000 ? { maximumFractionDigits: 0 } : { notation: "compact", maximumFractionDigits: 1 });
+}
+
+/** Datum (YYYY-MM-DD als lokaler Tag, sonst Zeitstempel). */
+export function fmtDay(iso: string, year = false): string {
+  const d = new Date(iso.length === 10 ? `${iso}T00:00` : iso);
+  return d.toLocaleDateString("de-DE", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) });
+}
+
+/** Rundet das Achsenende auf eine glatte, durch zwei teilbare Zahl auf. */
+export function niceMax(v: number): number {
+  if (v <= 10) return Math.max(2, 2 * Math.ceil(v / 2));
+  const p = 10 ** Math.floor(Math.log10(v));
+  return [1, 1.2, 1.6, 2, 3, 4, 5, 6, 8, 10].map((m) => Math.round(m * p)).find((m) => m >= v)!;
+}

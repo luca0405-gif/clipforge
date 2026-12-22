@@ -1,5 +1,5 @@
 import * as RTooltip from "@radix-ui/react-tooltip";
-import { Film, FolderOpen, Library, Plus, Radio, Settings } from "lucide-react";
+import { ChartColumn, Film, FolderOpen, Library, Plus, Radio, Settings } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { useEffect } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router";
@@ -15,12 +15,14 @@ import { ProjectsPage } from "../features/home/ProjectsPage";
 import { LibraryPage } from "../features/library/LibraryPage";
 import { LivePage } from "../features/live/LivePage";
 import { SettingsPage } from "../features/settings/SettingsPage";
+import { TikTokPage } from "../features/tiktok/TikTokPage";
 import { useJobs, useLiveUpdates } from "../lib/live";
 
 const NAV = [
   { to: "/", label: "Neuer Clip", icon: Plus, end: true },
   { to: "/projects", label: "Projekte", icon: FolderOpen },
   { to: "/library", label: "Bibliothek", icon: Library },
+  { to: "/tiktok", label: "TikTok", icon: ChartColumn },
   { to: "/live", label: "Live", icon: Radio },
   { to: "/settings", label: "Einstellungen", icon: Settings },
 ];
@@ -93,6 +95,7 @@ export function App() {
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/p/:id" element={<EditorPage />} />
                 <Route path="/library" element={<LibraryPage />} />
+                <Route path="/tiktok" element={<TikTokPage />} />
                 <Route path="/live" element={<LivePage />} />
                 <Route path="/settings" element={<SettingsPage />} />
               </Routes>

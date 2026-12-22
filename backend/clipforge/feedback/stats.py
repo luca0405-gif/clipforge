@@ -21,6 +21,7 @@ from ..core.config import get_settings
 from ..core.errors import ClipError, ErrorCode
 from ..db.models import Clip, Export
 from ..db.session import session_scope
+from ..social.tiktok import sync_all
 
 log = logging.getLogger("clipforge.feedback")
 MIN_SAMPLES = 6
@@ -200,6 +201,11 @@ class StatsRefresher:
                 log.info("Score-Feedback: %d Exporte aktualisiert", n)
             except Exception:
                 log.exception("Score-Feedback fehlgeschlagen")
+            try:
+                res = await asyncio.to_thread(sync_all)
+                log.info("TikTok-Auswertung: %d Videos aktualisiert", res["videos"])
+            except Exception:
+                log.exception("TikTok-Abruf fehlgeschlagen")
             await asyncio.sleep(max(1, get_settings().stats_interval_hours) * 3600)
 
     def start(self) -> None:

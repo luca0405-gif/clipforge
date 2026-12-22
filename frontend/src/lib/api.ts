@@ -4,7 +4,7 @@ import type {
   CaptionOpts,
   CaptionText,
   Analysis, ApiErrorBody, AudioData, Calibration, Clip, Export, ExportSettings, Job, LiveSession, PostText, Project,
-  Rect, Settings, StorageUsage, CleanupResult, SystemReport, Transcript, Watch,
+  Rect, Settings, StorageUsage, CleanupResult, SystemReport, TikTokOverview, TikTokVideoDetail, Transcript, Watch,
 } from "./types";
 
 export class ApiError extends Error {
@@ -98,6 +98,14 @@ export const api = {
   feedback: () => req<Calibration>("GET", "/feedback"),
   calibrate: () => req<Calibration>("POST", "/feedback/calibrate"),
   refreshFeedback: () => req<Calibration & { refreshed: number }>("POST", "/feedback/refresh"),
+
+  tiktokOverview: (account: string, days: number) => req<TikTokOverview>("GET", `/tiktok/overview?days=${days}${account ? `&account=${account}` : ""}`),
+  tiktokVideo: (id: string) => req<TikTokVideoDetail>("GET", `/tiktok/videos/${id}`),
+  tiktokSync: () => req<{ accounts: number; videos: number; failed: number }>("POST", "/tiktok/sync"),
+  tiktokAdd: (username: string) => req<{ id: string }>("POST", "/tiktok/accounts", { username }),
+  tiktokRemove: (id: string) => req<void>("DELETE", `/tiktok/accounts/${id}`),
+  tiktokLoginInfo: () => req<{ redirect_uri: string; scopes: string[]; configured: boolean }>("GET", "/tiktok/login"),
+  tiktokLogin: () => req<{ url: string }>("POST", "/tiktok/login"),
 
   watches: () => req<Watch[]>("GET", "/watches"),
   addWatch: (w: { channel: string; auto_export: boolean; top_n: number; min_virality: number; export_settings: Partial<ExportSettings> }) => req<Watch>("POST", "/watches", w),

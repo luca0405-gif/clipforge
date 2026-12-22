@@ -7,7 +7,7 @@ Lizenz und Wartung geprüft am **16.12.2026** (GitHub-API: Lizenz, letzter Push,
 
 | Projekt | Lizenz | Letzter Push | Wofür | Wie eingebunden | Warum gewählt |
 |---|---|---|---|---|---|
-| [yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp) | Unlicense | 14.12.2026 | Metadaten, Kapitel, „Meistgesehen“-Heatmap, Proxy-Download, Stream-URLs für den Export, YouTube-Live | Python-Dependency (`sources/ytdlp.py`) | De-facto-Standard, sehr aktiv, unterstützt YouTube und Twitch, liefert Heatmap und Kapitel |
+| [yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp) | Unlicense | 14.12.2026 | Metadaten, Kapitel, „Meistgesehen“-Heatmap, Proxy-Download, Stream-URLs für den Export, YouTube-Live, TikTok-Profile für die Auswertung | Python-Dependency (`sources/ytdlp.py`, `social/tiktok.py`) | De-facto-Standard, sehr aktiv, unterstützt YouTube und Twitch, liefert Heatmap und Kapitel |
 | [yt-dlp/ejs](https://github.com/yt-dlp/ejs) | Unlicense | aktiv | JS-Challenge-Löser, den YouTube seit Ende 2025 verlangt (mit Deno) | über `yt-dlp[default]` | ohne ihn liefert YouTube keine Formate |
 | [anthropics/anthropic-sdk-python](https://github.com/anthropics/anthropic-sdk-python) | MIT | aktiv | Titel, Beschreibung, Hashtags pro Clip (optional, nur mit Anthropic-Zugang) | Python-Dependency (`publish/metadata.py`), strukturierte JSON-Ausgabe | offizielles SDK; ohne Zugang greift die lokale Heuristik |
 | [FFmpeg](https://github.com/FFmpeg/FFmpeg) | LGPL/GPL (Binary) | aktiv | Schnitt, Crop/Layouts, Untertitel (libass), Lautheit, Encoding, Live-Ringpuffer | CLI-Subprozess (`render/`, `sources/media.py`) | nur als externes Programm aufgerufen, nicht gelinkt |
