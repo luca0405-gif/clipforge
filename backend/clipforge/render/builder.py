@@ -313,6 +313,11 @@ def tonemap_chain(in_label: str, out_label: str, transfer: str = "smpte2084") ->
 LOUDNESS = "I=-14:TP=-1.0:LRA=11"  # Social-Media-Ziel (YouTube/TikTok/Instagram normalisieren auf ca. −14 LUFS)
 
 
+def volume_filter(volume: float) -> str:
+    """Über 1 fängt ein Limiter Spitzen bei −1 dBFS ab, sonst verzerrt es."""
+    return f"volume={volume:.3f}" + (",alimiter=limit=0.891:level=false:latency=true" if volume > 1 else "")
+
+
 def audio_chain(src_label: str, out_label: str, duration: float, normalize: bool,
                 measured: dict | None = None, soxr: bool = True, volume: float = 1.0) -> str:
     """Fades gegen Knackser + Lautheitsnormalisierung + gewünschte Lautstärke (1 = unverändert, 0 = stumm).
@@ -332,9 +337,7 @@ def audio_chain(src_label: str, out_label: str, duration: float, normalize: bool
             chain += f",loudnorm={LOUDNESS}"
         chain += f",{rs}"  # loudnorm arbeitet intern mit 192 kHz
     if volume != 1:
-        chain += f",volume={volume:.3f}"
-        if volume > 1:  # Spitzen bei −1 dBFS abfangen, sonst verzerrt es
-            chain += ",alimiter=limit=0.891:level=false:latency=true"
+        chain += f",{volume_filter(volume)}"
     return chain + out_label
 
 

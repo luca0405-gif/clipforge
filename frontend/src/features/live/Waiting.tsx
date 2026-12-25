@@ -1,13 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clock, Rocket, SlidersHorizontal, Undo2, X } from "lucide-react";
+import { Clock, Rocket, SlidersHorizontal, Undo2, Volume2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "../../components/toasts";
-import { Button } from "../../components/ui";
+import { Button, Slider } from "../../components/ui";
+import { volumeLabel } from "../../components/Volume";
 import { useMotion } from "../../design/motion";
 import { api } from "../../lib/api";
 import { fmtRelative, fmtTime } from "../../lib/format";
+import type { WaitingClip } from "../../lib/types";
+
+/** Lautstärke im fertigen Video, gespeichert beim Loslassen. */
+function ClipVolume({ clip, onSaved }: { clip: WaitingClip; onSaved: () => void }) {
+  const saved = clip.settings.volume ?? 1;
+  const [value, setValue] = useState(saved);
+  useEffect(() => setValue(saved), [saved]);
+  const save = useMutation({
+    mutationFn: (volume: number) => api.updateClip(clip.id, { settings: { ...clip.settings, volume } }),
+    onSuccess: onSaved,
+    onError: (e: Error) => { setValue(saved); toast.error(e); },
+  });
+  return (
+    <div className="clip-volume" title="Lautstärke im fertigen Video">
+      <Volume2 size={14} />
+      <Slider value={value} max={2} step={0.05} onChange={setValue} onCommit={(v) => save.mutate(v)} label={`Lautstärke von ${clip.settings.headline || clip.title}`} />
+      <span className="tnum">{volumeLabel(value)}</span>
+    </div>
+  );
+}
 
 /** Automatisch geholte Clips: erst Einstellungen ansehen oder ändern, dann erstellen. */
 export function Waiting() {
@@ -45,6 +66,7 @@ export function Waiting() {
               <strong className="draft-title">{c.settings.headline || c.title}</strong>
               <span className="subtle" style={{ fontSize: "var(--text-xs)" }}>{c.channel}{c.clip_created_at && ` · ${fmtRelative(c.clip_created_at)}`} · {fmtTime(c.duration)} · {c.settings.aspect} · {label(c.settings.captions)}</span>
               {c.reasons.length > 0 && <span className="muted" style={{ fontSize: "var(--text-xs)" }}>{c.reasons.join(" · ")}</span>}
+              <ClipVolume clip={c} onSaved={refresh} />
             </div>
             <div className="row">
               <Button size="sm" onClick={() => nav(c.path)}><SlidersHorizontal />Einstellungen</Button>

@@ -44,11 +44,11 @@ export function Segmented<T extends string>({ value, onChange, options, block, l
   );
 }
 
-export function Slider({ value, onChange, min = 0, max = 1, step = 0.01, label }: {
-  value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number; label?: string;
+export function Slider({ value, onChange, onCommit, min = 0, max = 1, step = 0.01, label }: {
+  value: number; onChange: (v: number) => void; /** nach dem Loslassen */ onCommit?: (v: number) => void; min?: number; max?: number; step?: number; label?: string;
 }) {
   return (
-    <RSlider.Root className="slider" value={[value]} min={min} max={max} step={step} onValueChange={(v) => onChange(v[0])}>
+    <RSlider.Root className="slider" value={[value]} min={min} max={max} step={step} onValueChange={(v) => onChange(v[0])} onValueCommit={(v) => onCommit?.(v[0])}>
       <RSlider.Track className="slider-track"><RSlider.Range className="slider-range" /></RSlider.Track>
       <RSlider.Thumb className="slider-thumb" aria-label={label} />
     </RSlider.Root>

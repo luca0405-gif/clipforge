@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { NavLink, Route, Routes, useLocation, useParams } from "react-router";
 import { JobsDock } from "../components/JobsDock";
 import { ThemeSwitcher } from "../components/ThemeSwitcher";
+import { ListenVolume } from "../components/Volume";
 import { Toasts } from "../components/toasts";
 import { applyAppearance, detectFx, useAppearance } from "../design/appearance";
 import { useMotion } from "../design/motion";
@@ -16,6 +17,7 @@ import { LibraryPage } from "../features/library/LibraryPage";
 import { LivePage } from "../features/live/LivePage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { TikTokPage } from "../features/tiktok/TikTokPage";
+import { EMBEDDED } from "../lib/embed";
 import { useEmbedBridge } from "../lib/embedBridge";
 import { useJobs, useLiveUpdates } from "../lib/live";
 
@@ -82,6 +84,7 @@ export function App() {
             ))}
           </LayoutGroup>
           <div className="sidebar-foot">
+            {EMBEDDED && <ListenVolume label="Lautstärke in ClipForge" />}
             <span className="badge hide-sm" title={connected ? "Backend verbunden" : "Backend nicht erreichbar"} style={{ alignSelf: "flex-start" }}>
               <span className="dot" style={{ color: connected ? "var(--success)" : "var(--danger)" }} />
               {connected ? "Verbunden" : "Offline"}
@@ -93,6 +96,7 @@ export function App() {
             <h1>{title}</h1>
             {import.meta.env.VITE_DEMO === "1" && <span className="demo-badge" title="Beispieldaten, nichts wird wirklich geladen oder gerendert">Demo</span>}
             <span className="spacer" />
+            {!EMBEDDED && <ListenVolume label="Lautstärke in ClipForge" />}
             <ThemeSwitcher />
           </header>
           <AnimatePresence mode="wait">

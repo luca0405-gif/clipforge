@@ -50,6 +50,39 @@ def test_volume_changes_finished_loudness(volume, expected):
     assert abs(loud - expected) < 1.5 and float(re.search(r"Peak:\s+(-?[\d.]+)", summary)[1]) <= -0.5
 
 
+def test_finished_video_volume_changes_without_touching_picture(client, tmp_path):
+    from clipforge.db.models import Export
+    from clipforge.db.session import session_scope
+
+    work = tmp_path / "e"
+    work.mkdir()
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=30:d=3", "-f", "lavfi", "-i",
+                    "sine=f=500:d=3", "-c:v", "libx264", "-c:a", "aac", str(work / "clip.mp4")], check=True)
+
+    def level(eid="x"):
+        with session_scope() as s:
+            path = s.get(Export, eid).path
+        err = subprocess.run(["ffmpeg", "-hide_banner", "-i", path, "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True).stderr
+        md5 = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-map", "0:v", "-c", "copy", "-f", "md5", "-"], capture_output=True, text=True).stdout
+        return float(re.search(r"mean_volume: (-?[\d.]+)", err)[1]), md5
+
+    with session_scope() as s:
+        s.add(Export(id="x", clip_id="c", project_id="p", status="done", path=str(work / "clip.mp4"), settings={"captions": "none"}))
+        s.add(Export(id="stumm", clip_id="c", project_id="p", status="done", path=str(work / "clip.mp4"), settings={"volume": 0}))
+        s.commit()
+    before, picture = level()
+    r = client.put("/api/exports/x/volume", json={"volume": 0.5}).json()
+    assert r["settings"] == {"captions": "none", "volume": 0.5, "rendered_volume": 1.0}
+    assert abs(level()[0] - (before - 6)) < 0.3 and level()[1] == picture
+    client.put("/api/exports/x/volume", json={"volume": 2})  # immer vom Original aus, nicht von 50 %
+    assert abs(level()[0] - (before + 6)) < 0.3
+    client.put("/api/exports/x/volume", json={"volume": 0})
+    assert level()[0] < -80
+    client.put("/api/exports/x/volume", json={"volume": 1})
+    assert level() == (before, picture) and [f.name for f in work.iterdir()] == ["clip.mp4"]
+    assert client.put("/api/exports/stumm/volume", json={"volume": 1}).status_code == 409
+
+
 def test_volume_is_limited():
     assert "volume=0.000" in builder.audio_chain("[0:a]", "[a]", 5, False, volume=0)
     assert "volume" not in builder.audio_chain("[0:a]", "[a]", 5, True)

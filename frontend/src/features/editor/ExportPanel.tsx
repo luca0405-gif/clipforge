@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useState } from "react";
 import { toast } from "../../components/toasts";
 import { Button, ErrorBox, Progress, Segmented, Slider, Switch } from "../../components/ui";
+import { volumeLabel } from "../../components/Volume";
 import { useMotion } from "../../design/motion";
 import { api } from "../../lib/api";
 import { fmtBytes } from "../../lib/format";
@@ -136,7 +137,7 @@ export function ExportPanel({ project, clip }: { project: Project; clip: Clip | 
 
       <div className="opt-group">
         <span className="eyebrow">Lautstärke</span>
-        <span className="label tnum">{settings.volume === 0 ? "Stumm" : `${Math.round(settings.volume * 100)} %`}</span>
+        <span className="label tnum">{volumeLabel(settings.volume)}</span>
         <Slider value={settings.volume} min={0} max={2} step={0.05} onChange={(volume) => setSettings({ volume })} label="Lautstärke im Video" />
         <span className="subtle" style={{ fontSize: "var(--text-2xs)" }}>Gilt für das fertige Video, 100 % ist die normale Lautstärke. Mehr als 100 % hörst du erst dort, nicht in der Vorschau.</span>
       </div>

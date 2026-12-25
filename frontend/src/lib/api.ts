@@ -84,6 +84,7 @@ export const api = {
   deleteExport: (id: string) => req<void>("DELETE", `/exports/${id}`),
   openFolder: (id: string) => req<{ folder: string }>("POST", `/exports/${id}/open-folder`),
   exportFile: (id: string, download = false) => (DEMO ? demoMedia.exportFile(id) : `/api/exports/${id}/file${download ? "?download=true" : ""}`),
+  exportVolume: (id: string, volume: number) => req<Export>("PUT", `/exports/${id}/volume`, { volume }),
   exportThumb: (id: string) => (DEMO ? demoMedia.exportThumb(id) : `/api/exports/${id}/thumb`),
   captionStyles: () => req<CaptionCatalog>("GET", "/caption-styles"),
   captionPreview: (p: { style: string; opts?: CaptionOpts | null; anim?: string; glass?: string; aspect?: string; layout?: string; headline?: string; clip?: string | null; tile?: boolean }) => {

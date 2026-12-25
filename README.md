@@ -300,7 +300,7 @@ Upload-optimiert für YouTube Shorts, TikTok und Instagram Reels (gemäß YouTub
 - **GOP**: geschlossen, Keyframe alle 0,5 s, 2 B-Frames, `faststart`.
 - **Skalierung**: Lanczos mit exakter Rundung; hochskalierte Ausschnitte (z. B. 1080p-Crop → 1080×1920, Faktor 1,78) werden dezent mit Contrast Adaptive Sharpening nachgeschärft – vor Glas-Pille und Schrift, damit Text nicht überschärft wird.
 - **Auflösung**: 9:16 als 1080×1920 (TikTok/Reels) oder **2160×3840 „4K für Shorts“** – YouTube vergibt 4K-Uploads den hochwertigeren VP9/AV1-Encode, auch bei Wiedergabe in 1080p.
-- **Lautheit**: Zwei-Pass-`loudnorm` auf −14 LUFS / −1 dBTP (linear, kein Pumpen), hochwertiges SoX-Resampling. Im Export-Bereich regelt **Lautstärke** das fertige Video von stumm bis 200 % (100 % = normal, Spitzen werden abgefangen). Der Regler am Player gilt nur fürs Anhören.
+- **Lautheit**: Zwei-Pass-`loudnorm` auf −14 LUFS / −1 dBTP (linear, kein Pumpen), hochwertiges SoX-Resampling. Im Export-Bereich regelt **Lautstärke** das fertige Video von stumm bis 200 % (100 % = normal, Spitzen werden abgefangen). Derselbe Wert ist unter **Live** direkt am wartenden Clip und in der **Bibliothek** am fertigen Video änderbar; dort wird nur der Ton neu geschrieben, immer ausgehend vom ursprünglichen Video. Der Regler oben auf jeder Seite (im Dashboard in der Leiste) und am Player gilt nur fürs Anhören.
 
 Der Export liest nur den benötigten Abschnitt direkt aus der Originalquelle (framegenau, ein einziger Encode). 16:9 behält die Quellauflösung. Im Export-Panel lässt sich der Encoder pro Clip auf Auto/GPU/CPU stellen.
 

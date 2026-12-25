@@ -151,6 +151,10 @@ class WaitingExport(BaseModel):
     clip_ids: list[str] | None = None  # None = alle
 
 
+class VolumeChange(BaseModel):
+    volume: float = Field(ge=0, le=2)
+
+
 class PublishedAdd(BaseModel):
     url: str = Field(min_length=8, max_length=500)
 

@@ -255,3 +255,45 @@ test("Lautstärke: im fertigen Video und beim Anhören", async ({ page }) => {
   await page.reload();
   await expect(listen).toHaveAttribute("aria-valuenow", "0.5"); // Anhören bleibt gemerkt
 });
+
+test("Lautstärke: überall derselbe Regler, wartende und fertige Clips", async ({ page }) => {
+  let volume = 1;
+  await page.route("**/api/waiting", (r) => r.fulfill({ json: [{ id: "a", project_id: "a", title: "Clip a", channel: "marli", duration: 21, clip_created_at: null,
+    settings: { aspect: "9:16", captions: "beast", volume }, reasons: [], thumb_url: "", path: "/p/a?tab=export" }] }));
+  await page.route("**/api/clips/a", (r) => { volume = r.request().postDataJSON().settings.volume; return r.fulfill({ json: {} }); });
+  const ex = { id: "e", clip_id: "a", project_id: "a", project_title: "P", job_id: "", title: "Fertig", status: "done", path: "x", thumb_path: "x", srt_path: "", aspect: "9:16",
+    virality: 0, virality_info: {}, published: [], width: 1080, height: 1920, duration: 20, size_bytes: 1000, settings: {} as Record<string, unknown>, error: null, created_at: new Date().toISOString() };
+  await page.route("**/api/exports", (r) => r.fulfill({ json: [ex] }));
+  await page.route("**/api/exports/e/volume", (r) => { ex.settings = r.request().postDataJSON(); return r.fulfill({ json: ex }); });
+
+  await page.goto("/live");
+  const row = page.getByRole("slider", { name: "Lautstärke von Clip a" });
+  await row.focus();
+  await row.press("ArrowRight");
+  await row.press("ArrowRight");
+  await expect(page.getByTestId("waiting-clip")).toContainText("110 %");
+  await expect.poll(() => volume).toBeCloseTo(1.1);
+  await page.screenshot({ path: "/tmp/live-volume.png" });
+
+  const everywhere = page.getByRole("slider", { name: "Lautstärke in ClipForge" });
+  await everywhere.focus();
+  await everywhere.press("Home");
+  for (let i = 0; i < 6; i++) await everywhere.press("ArrowRight");
+  await page.getByRole("link", { name: "Bibliothek" }).click();
+  await expect(everywhere).toHaveAttribute("aria-valuenow", "0.3");
+  await page.getByTestId("export-card").first().click();
+  const video = page.locator(".dialog video");
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => (v.muted ? 0 : v.volume))).toBeCloseTo(0.3);
+  const finished = page.getByRole("slider", { name: "Lautstärke im fertigen Video" });
+  await finished.focus();
+  await finished.press("End");
+  await page.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(page.locator(".toast").filter({ hasText: "Lautstärke geändert" })).toBeVisible();
+  expect(ex.settings).toEqual({ volume: 2 });
+  await expect(video).toHaveAttribute("src", /v=2$/);
+  await page.screenshot({ path: "/tmp/lib-volume.png" });
+  // Regler im Videofenster stellt die gemeinsame Lautstärke um
+  await video.evaluate((v: HTMLVideoElement) => { v.volume = 0.8; });
+  await page.keyboard.press("Escape");
+  await expect(everywhere).toHaveAttribute("aria-valuenow", "0.8");
+});

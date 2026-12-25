@@ -538,6 +538,22 @@ def open_folder(eid: str, s: Session = Depends(get_session)) -> dict:
     return {"folder": folder}
 
 
+@router.put("/exports/{eid}/volume")
+def change_export_volume(eid: str, body: schemas.VolumeChange, s: Session = Depends(get_session)) -> Export:
+    """Lautstärke des fertigen Videos ändern, ohne es neu zu erstellen."""
+    from ..render import volume
+
+    e = _get(s, Export, eid)
+    if e.status != "done":
+        raise ClipError(ErrorCode.CONFLICT, "Das Video ist noch nicht fertig.")
+    path, settings = volume.change(_export_file(e, "video"), e.settings, body.volume)
+    e.path, e.settings, e.size_bytes = str(path), settings, path.stat().st_size
+    s.add(e)
+    s.commit()
+    s.refresh(e)
+    return e
+
+
 @router.delete("/exports/{eid}", status_code=204)
 def delete_export(eid: str, s: Session = Depends(get_session)) -> None:
     e = _get(s, Export, eid)
