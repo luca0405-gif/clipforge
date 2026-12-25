@@ -39,7 +39,7 @@ async function lade(name, holen = quellen[name]) {
   stand[name] = neu;
   zeichne();
 }
-const ladeAlles = () => Promise.all([...Object.keys(quellen).map((k) => lade(k)), route().id === "tiktok" && route().rest ? ladeVideo(route().rest) : null]);
+const ladeAlles = () => Promise.all([...Object.keys(quellen).map((k) => lade(k)), route().id === "tiktok" && route().rest && route().rest !== "verbinden" ? ladeVideo(route().rest) : null]);
 const ladeVideo = (id) => lade(`video:${id}`, () => daten.video(id));
 
 // ------------------------------------------------------------------------------------------------ Bausteine
@@ -134,10 +134,12 @@ const seiten = {
   },
 
   tiktok(id) {
+    // Eigene kleine ClipForge-Seite: Client Key und Secret bleiben bei ClipForge, das Dashboard sieht sie nie
+    if (id === "verbinden") return html`<clip-forge class="verbinden" src="${config.clipforge}" path="/tiktok/verbinden" mode="dark" theme="apple" start-url="${config.api}/clipforge/start"></clip-forge>`;
     if (id) return video(id);
     const s = stand.tiktok, t = s?.wert;
     if (!t) return s?.fehler ? clipforgeAus(s.fehler) : warten();
-    if (!t.accounts.length) return leer("Noch kein TikTok-Konto verbunden", "Verbinde dein Konto einmal in ClipForge, dann kommen die Zahlen von selbst.", html`<a class="knopf haupt" href="#/clipforge/tiktok">Konto verbinden</a>`);
+    if (!t.accounts.length) return leer("Noch kein TikTok-Konto verbunden", "Melde dich einmal bei TikTok an, dann kommen die Zahlen von selbst.", html`<a class="knopf haupt" href="#/tiktok/verbinden">Konto verbinden</a>`);
     const w = woche(t), fehler = t.accounts.filter((a) => a.error && (!zustand.konto || a.id === zustand.konto));
     if (!t.videos.length) return leer("Noch keine Videos", "Sobald auf diesem Konto ein Video online ist, erscheint es hier.");
     const v = [...t.videos].sort((a, b) => (b.views_7d ?? -1) - (a.views_7d ?? -1) || (b.views ?? 0) - (a.views ?? 0)), alle = zustand.alle.videos;
@@ -217,8 +219,8 @@ function route() {
 function kopfzeile({ id, rest }) {
   const t = stand.tiktok?.wert, a = auftraege();
   let titel = PUNKTE.find((p) => p.id === id)?.name ?? config.weitere.find((w) => w.id === rest)?.name ?? "LifeOS", extra = "", zurueck = "";
-  if (id === "tiktok" && rest) { titel = stand[`video:${rest}`]?.wert?.title || "Video"; zurueck = html`<a class="knopf rund" href="#/tiktok" aria-label="Zurück zu TikTok">${symbol("zurueck")}</a>`; }
-  else if (id === "tiktok" && t?.accounts.length) extra = html`${t.accounts.length > 1 ? umschalter("konto", [["", t.accounts.length === 2 ? "Beide" : "Alle"], ...t.accounts.map((x) => [x.id, kontoName(x)])], zustand.konto) : ""}
+  if (id === "tiktok" && rest) { titel = rest === "verbinden" ? "TikTok verbinden" : stand[`video:${rest}`]?.wert?.title || "Video"; zurueck = html`<a class="knopf rund" href="#/tiktok" aria-label="Zurück zu TikTok">${symbol("zurueck")}</a>`; }
+  else if (id === "tiktok" && t?.accounts.length) extra = html`<a class="knopf" href="#/tiktok/verbinden">Konto verbinden</a>${t.accounts.length > 1 ? umschalter("konto", [["", t.accounts.length === 2 ? "Beide" : "Alle"], ...t.accounts.map((x) => [x.id, kontoName(x)])], zustand.konto) : ""}
     <button class="knopf rund" data-aktion="neu" data-id="" aria-label="Zahlen jetzt aktualisieren" title="${t.synced_at ? `Stand ${vor(t.synced_at)}` : "Jetzt aktualisieren"}" ${zustand.laeuft.has("neu:") ? "disabled" : ""}>${symbol("neu")}</button>`;
   else if (id === "auftraege" && a) { const n = (s) => a.filter((x) => x.stand === s).length; extra = umschalter("tab", [["dich", `Für dich ${fuerDich().length}`], ["arbeit", `In Arbeit ${n("arbeit")}`], ["erledigt", `Erledigt ${n("erledigt")}`]], zustand.tab); }
   else if (id === "agenten" && stand.agenten?.wert?.cloud?.gemeldet) extra = html`<span class="leise">Stand ${vor(stand.agenten.wert.cloud.gemeldet)}</span>`;
@@ -292,7 +294,7 @@ function gewechselt() {
   const r = route();
   melde("");
   if (r.id === "auftraege" && r.rest) { zustand.offen = r.rest; zustand.tab = "dich"; }
-  if (r.id === "tiktok" && r.rest) ladeVideo(r.rest);
+  if (r.id === "tiktok" && r.rest !== "verbinden") r.rest ? ladeVideo(r.rest) : lade("tiktok");
   zeichne();
   scrollTo(0, 0);
 }

@@ -73,7 +73,7 @@ svg text { font-size: 14px; font-weight: 500; fill: var(--leise); text-anchor: m
 .video { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: start; } .poster { width: 320px; aspect-ratio: 9 / 16; object-fit: cover; } .video > .stapel:only-child { grid-column: 1 / -1; } .video .karte { padding: 26px 28px; }
 .video { max-width: 980px; }
 .vier { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 28px; }
-#clipforge { flex: 1; display: flex; flex-direction: column; } clip-forge { flex: 1; } .rahmen { width: 100%; height: calc(100vh - 104px); border: 0; }
+#clipforge { flex: 1; display: flex; flex-direction: column; } clip-forge { flex: 1; } .verbinden { display: block; flex: none; width: 100%; height: calc(100vh - 104px); } .rahmen { width: 100%; height: calc(100vh - 104px); border: 0; }
 
 @media (max-width: 1000px) { .video, .oben { grid-template-columns: minmax(0, 1fr); } .poster { width: 220px; } }
 /* Handy: dieselben Punkte als Leiste unten */
@@ -86,7 +86,7 @@ svg text { font-size: 14px; font-weight: 500; fill: var(--leise); text-anchor: m
   #nav b { position: absolute; top: -4px; left: calc(50% + 6px); margin: 0; } #nav .zahl { min-width: 19px; padding: 0 5px; line-height: 19px; font-size: 12px; } #nav .aktiv { top: 2px; } #nav .aktiv > span { display: none; }
   .karte { padding: 6px 18px; } .glas { border-radius: 22px; } .oben, .leer, .video .karte { padding: 20px 18px; } .zeile { gap: 12px; padding: 14px 0; } .zt { font-size: 16px; } .wert { font-size: 17px; } .riesig { font-size: 42px; } .karte > .kopf { padding: 12px 0 10px; }
   .drei { grid-template-columns: minmax(0, 1fr); gap: 12px; } .kachel { grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 16px 18px; } .kachel .kopf .i { display: none; } .kachel .gross { grid-row: 1 / 3; grid-column: 2; font-size: 24px; }
-  .vier { display: grid; grid-template-columns: 1fr 1fr; } svg text { font-size: 19px; } .stapel { gap: 14px; } clip-forge, .rahmen { height: calc(100vh - 190px); min-height: 480px; }
+  .vier { display: grid; grid-template-columns: 1fr 1fr; } svg text { font-size: 19px; } .stapel { gap: 14px; } clip-forge, .verbinden, .rahmen { height: calc(100vh - 190px); min-height: 480px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (prefers-reduced-transparency: reduce) { .glas { background: #1a1c22; } }
