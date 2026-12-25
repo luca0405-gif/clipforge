@@ -10,6 +10,7 @@ from sqlmodel import Session, col, select
 
 from ..core.errors import ClipError, ErrorCode
 from ..db.models import Export, TikTokAccount, TikTokSnapshot, TikTokVideo
+from .drafts import can_upload
 from .tiktok import METRICS, utc
 
 DAY = timedelta(days=1)
@@ -22,7 +23,8 @@ def _iso(d: datetime | None) -> str | None:
 def account_dict(a: TikTokAccount) -> dict:
     """Ohne Zugangstokens – die verlassen den Server nie."""
     return {"id": a.id, "source": a.source, "username": a.username, "display_name": a.display_name,
-            "avatar_url": a.avatar_url, "error": a.error, "synced_at": _iso(a.synced_at)}
+            "avatar_url": a.avatar_url, "error": a.error, "synced_at": _iso(a.synced_at),
+            "can_upload": can_upload(a)}
 
 
 def _gain(v: TikTokVideo, snaps: list[TikTokSnapshot], since: datetime) -> int | None:

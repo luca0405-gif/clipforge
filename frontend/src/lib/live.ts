@@ -50,6 +50,7 @@ export function useLiveUpdates() {
           qc.invalidateQueries({ queryKey: ["projects"] });
           qc.invalidateQueries({ queryKey: ["project", job.project_id] });
           if (job.kind === "analyze") {
+            qc.invalidateQueries({ queryKey: ["waiting"] });
             qc.invalidateQueries({ queryKey: ["clips", job.project_id] });
             qc.invalidateQueries({ queryKey: ["analysis", job.project_id] });
             qc.invalidateQueries({ queryKey: ["transcript", job.project_id] });

@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.13'",
@@ -490,6 +490,7 @@ dependencies = [
     { name = "opencv-python-headless" },
     { name = "pydantic-settings" },
     { name = "scenedetect" },
+    { name = "segno" },
     { name = "sherpa-onnx" },
     { name = "sqlmodel" },
     { name = "streamlink" },
@@ -528,6 +529,7 @@ requires-dist = [
     { name = "opencv-python-headless", specifier = ">=4.10" },
     { name = "pydantic-settings", specifier = ">=2.4" },
     { name = "scenedetect", specifier = ">=0.6.5" },
+    { name = "segno", specifier = ">=1.6" },
     { name = "sherpa-onnx", specifier = ">=2.0.4,<3" },
     { name = "sqlmodel", specifier = ">=0.0.22" },
     { name = "streamlink", specifier = ">=7.0" },
@@ -2568,6 +2570,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/68/99/4ebda5dd690009eea1a658aac7460cc8f383b35b5f3bef7eb3db080447d0/scenedetect-0.7.4.tar.gz", hash = "sha256:2dd8615ea842f3db3b5d2c8f6e981254b73b194b8dd203291e0b591f367c3ad2", size = 366625, upload-time = "2026-12-05T19:50:27.692Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d3/65/53da82475d37e93224b161054d71260b7e91514cffe21b65b5a9e16400e2/scenedetect-0.7.4-py3-none-any.whl", hash = "sha256:c3e8dc4ec2d5e85f3431469cc3a2f389ae24f098c19bd3e345336a8c1b56f6ad", size = 163878, upload-time = "2026-12-05T19:50:24.777Z" },
+]
+
+[[package]]
+name = "segno"
+version = "1.6.6"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/1c/2e/b396f750c53f570055bf5a9fc1ace09bed2dff013c73b7afec5702a581ba/segno-1.6.6.tar.gz", hash = "sha256:e60933afc4b52137d323a4434c8340e0ce1e58cec71439e46680d4db188f11b3", size = 1628586, upload-time = "2025-03-12T22:12:53.324Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d6/02/12c73fd423eb9577b97fc1924966b929eff7074ae6b2e15dd3d30cb9e4ae/segno-1.6.6-py3-none-any.whl", hash = "sha256:28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7", size = 76503, upload-time = "2025-03-12T22:12:48.106Z" },
 ]
 
 [[package]]

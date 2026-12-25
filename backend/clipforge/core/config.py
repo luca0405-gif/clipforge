@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # TikTok-Auswertung: eigene TikTok-App für die offizielle Anmeldung (ohne geht das öffentliche Profil)
     tiktok_client_key: str = ""
     tiktok_client_secret: str = ""
+    # Beschreibungstext aufs Handy (ntfy); leeres Thema = aus
+    phone_topic: str = ""
+    phone_server: str = "https://ntfy.sh"
     # Adressen (kommagetrennt), die ClipForge einbetten und seine Dashboard-Endpunkte abrufen dürfen: LifeOS-Dashboard
     dashboard_origins: str = "http://127.0.0.1:8000,http://localhost:8000"
     # auto: Grafikkarte (NVENC/QSV/AMF) nutzen, wenn vorhanden – auch im Preset „Maximal“
@@ -89,7 +92,7 @@ class Settings(BaseSettings):
     EDITABLE: ClassVar[tuple[str, ...]] = (
         "proxy_height", "export_max_height", "cookies_file", "cookies_from_browser", "whisper_model",
         "whisper_language", "whisper_device", "encoder", "prefer_gpu", "ai_metadata", "anthropic_api_key", "ai_highlights", "audio_events", "watch_interval", "stats_interval_hours", "quality", "cleanup_auto", "keep_sources_days", "temp_max_age_hours", "storage_limit_gb", "ffmpeg_path", "ffprobe_path", "twitch_downloader_path",
-        "tiktok_client_key", "tiktok_client_secret", "dashboard_origins",
+        "tiktok_client_key", "tiktok_client_secret", "dashboard_origins", "phone_topic", "phone_server",
     )
 
     def editable_dict(self) -> dict:

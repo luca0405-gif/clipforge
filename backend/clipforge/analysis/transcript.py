@@ -52,11 +52,12 @@ def _load(model: str, device: str, compute: str):
 def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], None] | None = None,
                check_cancel: Callable[[], None] | None = None, partial: Path | None = None,
                device: str | None = None, language: str | None = None, model: str | None = None,
-               precise: bool = False) -> dict:
+               precise: bool = False, hotwords: str | None = None) -> dict:
     """Transkribiert mit Wort-Zeitstempeln.
 
     partial: Zwischenstand-Datei. Sie wird laufend geschrieben; nach einem Abbruch oder Neustart geht es ab dem
     letzten fertigen Satz weiter (nur der Rest der Audiospur wird transkribiert).
+    hotwords: Wörter, die Whisper bevorzugt schreibt (nur CPU/CUDA). Kann Wörter erfinden, siehe vocab.fuse().
     """
     import json
     import subprocess
@@ -68,7 +69,7 @@ def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], Non
     if device == "vulkan":
         try:
             return _transcribe_vulkan(src, duration, model_name, on_progress=on_progress,
-                                      check_cancel=check_cancel, partial=partial)
+                                      check_cancel=check_cancel, partial=partial, language=language)
         except ClipError as e:
             if get_settings().whisper_device != "auto":
                 raise
@@ -122,7 +123,7 @@ def transcribe(src: Path, duration: float, *, on_progress: Callable[[float], Non
                else {"min_silence_duration_ms": 500})
         segments, info = model.transcribe(  # type: ignore[attr-defined]
             audio_in, language=lang, word_timestamps=True, vad_filter=True, beam_size=5, vad_parameters=vad,
-            condition_on_previous_text=not precise,
+            condition_on_previous_text=not precise, hotwords=hotwords,
             **({"no_speech_threshold": 0.8, "log_prob_threshold": -1.5} if precise else {}),
         )
         lang = lang or info.language
@@ -182,9 +183,10 @@ def _write_partial(partial: Path | None, key: str, lang: str | None, segments: l
 
 def _transcribe_vulkan(src: Path, duration: float, model_name: str, *,
                        on_progress: Callable[[float], None] | None,
-                       check_cancel: Callable[[], None] | None, partial: Path | None) -> dict:
+                       check_cancel: Callable[[], None] | None, partial: Path | None,
+                       language: str | None = None) -> dict:
     key = f"{model_name}@vulkan"
-    lang = get_settings().whisper_language or None
+    lang = get_settings().whisper_language or language or None
     done, prev_lang = _load_partial(partial, key)
     lang = lang or prev_lang
     offset = float(done[-1]["end"]) if done else 0.0

@@ -106,7 +106,10 @@
       const path = this.getAttribute("path") || "/";
       this.#show("ClipForge wird geladen …");
       this.#frame = Object.assign(document.createElement("iframe"), { title: "ClipForge", allow: "clipboard-write; fullscreen; autoplay" });
-      this.#frame.src = this.base + (path.startsWith("/") ? path : `/${path}`);
+      // Eigene Adresse je Laden: Der Browser nähme sonst auch nach F5 noch stundenlang eine alte Fassung aus dem Zwischenspeicher
+      const url = new URL(path.startsWith("/") ? path : `/${path}`, this.base);
+      url.searchParams.set("geladen", Date.now());
+      this.#frame.src = url.href;
       this.shadowRoot.append(this.#frame);
       this.#readyTimer = setTimeout(() => this.#show("ClipForge lässt sich hier nicht anzeigen",
         `Vermutlich fehlt ${location.origin} in der ClipForge-Einstellung „dashboard_origins“, oder ClipForge ist zu alt.`), 10000);

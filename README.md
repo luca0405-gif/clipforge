@@ -54,6 +54,18 @@ Video). Danach ist jedes Wort ein Eingabefeld: tippen zum Korrigieren, leeren zu
 markiert, Klick auf ein Wort springt im Player dorthin. Die Wort-Zeiten bleiben erhalten. Der Export nutzt genau diesen
 Text; wird der Clip später verlängert, muss der Text neu geprüft werden.
 
+### Slang und Namen der Streamer
+
+Für Marli, CoachLim, SidneyEweka, EliasN97 und NiklasWilson gibt es je eine Wortliste mit Namen und Ausdrücken aus ihren
+Clip- und Stream-Titeln, dazu deutschen Twitch-Slang („Crashout“, „Digga“, „Ragebait“ …). ClipForge erkennt den Clip damit
+zweimal: einmal ohne und einmal mit Liste. Es gilt der Text ohne Liste; daraus ersetzt werden nur Wörter, die an derselben
+Stelle ähnlich klingen und unsicher erkannt wurden. So kann die Liste keine Wörter hinzufügen, die niemand gesagt hat. Die
+genaue Erkennung dauert dadurch etwa doppelt so lange.
+Die Sprache steht für diese Kanäle fest auf Deutsch, damit Clips mit englischen Sätzen nicht übersetzt werden.
+
+Korrigierst du im Editor ein verhörtes Wort, merkt sich ClipForge die richtige Schreibweise für diesen Kanal
+(`learned_words.json` im Datenordner, höchstens 30 je Kanal). Die festen Listen stehen in `backend/clipforge/analysis/vocab.py`.
+
 Die App prüft alles unter **Einstellungen → Systemprüfung** und zeigt den passenden Installationsbefehl, wenn etwas fehlt.
 
 ## Nutzung
@@ -172,7 +184,9 @@ def start_clipforge() -> dict:
     return {"started": True}
 ```
 
-**3. Kachel auf der Startseite (optional):** `GET http://127.0.0.1:8765/api/dashboard/summary?limit=6` liefert `projects`, `clips_done`, `jobs` (laufend, mit Fortschritt), `top_clips` (nach Viralität), `latest_clips` und `connections` (Twitch-Kanäle, Live-Puffer, TikTok-Konten, Claude). Jeder Eintrag in `jobs` und den Clip-Listen hat einen `path` für das Panel.
+**3. Kachel auf der Startseite (optional):** `GET http://127.0.0.1:8765/api/dashboard/summary?limit=6` liefert `projects`, `clips_done`, `jobs` (laufend, mit Fortschritt), `top_clips` (nach Viralität), `latest_clips` (neueste zuerst; je Clip auch `channel` und `clip_created_at`, der Zeitpunkt auf Twitch) und `connections` (Twitch-Kanäle, Live-Puffer, TikTok-Konten, Claude). Jeder Eintrag in `jobs` und den Clip-Listen hat einen `path` für das Panel.
+
+Zum Verbinden eines TikTok-Kontos gibt es die Seite `/tiktok/verbinden` ohne ClipForge-Navigation; das Dashboard zeigt sie mit `<clip-forge path="/tiktok/verbinden">` in seinem TikTok-Bereich. Client Key und Secret bleiben so bei ClipForge.
 
 Die offizielle TikTok-Anmeldung öffnet sich aus dem Dashboard heraus in einem neuen Tab, weil TikTok sich nicht einbetten lässt.
 
@@ -180,9 +194,35 @@ Die offizielle TikTok-Anmeldung öffnet sich aus dem Dashboard heraus in einem n
 
 Unter **Live → Auto-Watch** Kanäle hinzufügen. ClipForge prüft sie alle 2 Minuten (anonym, kein API-Schlüssel). Endet ein Stream, wird das neue VOD gesucht (Twitch braucht dafür oft einige Minuten), als Projekt angelegt und mit Chat, Audio und Transkript analysiert. Mit **Auto-Export** werden danach die besten *N* Clips ab einem Mindest-Score in deinem Wunschformat gerendert – inklusive Titel, Beschreibung und Hashtags. „Neuestes VOD clippen“ verarbeitet das letzte VOD sofort. Voraussetzung: ClipForge läuft, und der Kanal hat öffentliche VODs.
 
+### Neueste Clips automatisch (Twitch → TikTok-Entwurf)
+
+Unter **Live → Auto-Watch** „Neueste Clips“ wählen und Kanäle hinzufügen. ClipForge fragt alle 10 Minuten die Clip-Liste des Kanals ab (anonym) und sucht unter den Clips der letzten 24 Stunden die Szenen, die **mehrere Zuschauer geclippt** haben (weitere Clips innerhalb von 3 Minuten). Aufrufe zählen nicht. Hat ein Kanal höchstens 20 Clips, kommen alle in Frage. Dreimal so viele wie nötig werden geprüft, und zwar vor allem darauf, ob sie **lustig** sind: erkanntes Lachen im Ton und Clip-Namen wie „ich lach mich tot“, dazu Sprache, Lautstärke und Stille. Vorgeschlagen wird nur, was lustig und gut ist: ein deutlicher Lacher als Höhepunkt, genug Sprache zum Verstehen und keine 4 Sekunden Stille. Lieber kein Vorschlag als ein mittelmäßiger (trockenen Humor ohne Lacher erkennt ClipForge nicht); findet sich nichts, kommt von dem Kanal nichts. Projekte zu weggelassenen oder aussortierten Clips blendet die Projektliste aus; unter **Projekte → Aussortiert** holst du sie zurück, gelöscht wird nichts. Stiller Anfang und stilles Ende werden abgeschnitten. Der ganze Clip wird mit Untertiteln, Titel und Hashtags im Wunschformat exportiert.
+
+- **Erst Einstellungen, dann erstellen** (Standard): Geholte Clips werden analysiert und warten dann unter **Live → Neue Clips warten auf dich**. „Einstellungen“ öffnet den Editor im Reiter Export, vorbelegt mit den Vorgaben des Kanals. Änderungen werden für den Clip gemerkt und lassen sich für alle wartenden (und künftige) Clips übernehmen; Ausschnitt und Facecam-Bereich bleiben je Clip. Erstellt wird mit „Erstellen“ oder „Alle erstellen“. Abschaltbar je Kanal mit „Vor dem Erstellen fragen“. Schnittstelle: `GET /api/waiting`, `PUT /api/waiting/settings`, `POST /api/waiting/export`; im Dashboard-Überblick `waiting_clips`.
+
+- **Clips pro Tag** begrenzt je Kanal, wie viele in 24 Stunden geholt werden (Standard 1). Geprüfte und weggelassene Clips zählen nicht mit.
+- Kein Clip wird doppelt geholt. Clips, die im Abstand von unter 3 Minuten entstanden sind, gelten als dieselbe Szene. Clips unter 5 Sekunden werden übersprungen.
+- **Als Entwurf senden an** (optional) legt fertige Clips ins Postfach des gewählten TikTok-Kontos. Gepostet wird erst in der TikTok-App von Hand. Ohne Auswahl bleibt der Clip nur in der Bibliothek.
+
+**Einzeln hochladen:** In der **Bibliothek** hat jedes fertige Video den Knopf **Hochladen**. Er legt genau dieses Video als Entwurf ins Postfach des gewählten TikTok-Kontos und zeigt danach den Stand. Ohne berechtigtes Konto öffnet er die offizielle Anmeldung. Schnittstelle: `POST /api/tiktok/drafts` mit `export_id` und `account_id`.
+
+Voraussetzungen für Entwürfe: in der eigenen TikTok-App zusätzlich das Produkt „Content Posting API“ und die Berechtigung `video.upload`, das Konto unter „Target users“, dann **TikTok → Konten → Offizielle Anmeldung** mit eingeschaltetem „Clips als Entwurf“.
+
+| Grenze von TikTok | Folge in ClipForge |
+|---|---|
+| Höchstens 5 nicht gepostete Entwürfe in 24 Stunden | weitere Clips warten, der neueste ist zuerst dran, nach 48 Stunden verfallen sie |
+| Entwürfe übernehmen keinen Beschreibungstext | Text kommt aufs Handy (siehe unten) oder über „Text“ in der Liste *TikTok-Entwürfe* |
+| Direkt-Posten mit Text: ungeprüfte Apps nur, wenn das ganze Konto gerade privat ist, und nur als privates Video | nicht eingebaut |
+| Höchstens 5 Hashtags je Beitrag | der Text enthält höchstens 5 |
+
+**Text aufs Handy:** Unter *TikTok-Entwürfe* einschalten, auf dem Android-Handy die App [ntfy](https://ntfy.sh) (ab 1.23) installieren und den QR-Code scannen. Liegt ein Clip im TikTok-Postfach, kommt eine Benachrichtigung mit Titel, `@Name` des Streamers und Hashtags und dem Knopf „Text kopieren“. Das Handy muss den PC dafür nicht erreichen. Der Text läuft über ntfy.sh (eigener Server möglich: `phone_server` in `settings.json`), mitlesen kann nur, wer das zufällige Thema kennt. Den TikTok-Namen des Streamers trägst du je Kanal unter Auto-Watch ein; für Marli, CoachLim, SidneyEweka und NiklasWilson ist er vorbelegt, sonst steht der Twitch-Link im Text.
+
+Nach dem Posten trägt ClipForge den Link beim Export ein, sofern TikTok ihn liefert (nur öffentliche Videos), damit Auswertung und Score-Feedback ihn finden.
+
 ### Upload-Texte (Titel, Beschreibung, Hashtags)
 
 - **Mit Claude** (empfohlen): Ist ein Anthropic-Zugang vorhanden (`ANTHROPIC_API_KEY` als Umgebungsvariable, `ant auth login` oder Schlüssel in den Einstellungen), schreibt Claude (`claude-opus-5-5`, strukturierte JSON-Ausgabe) Titel, Beschreibung und 5–8 Hashtags aus Transkript, Kanal, Kategorie und den Stärken laut Viralitäts-Score.
+- **Twitch-Clips lokal**: der Name des Clips als Titel, sofern er brauchbar ist (sonst „Neuer Clip von …“), Hashtags aus Kanal, Kategorie und Plattform.
 - **Lokal** (ohne Netz/Kosten): Titel aus der stärksten Aussage (Ausruf/Frage bevorzugt), Beschreibung aus den ersten Sätzen plus Kanal, Hashtags aus Kanal, Kategorie, Schlagwörtern und Plattform.
 - Fällt Claude aus, wird automatisch lokal erzeugt (mit Hinweis). Der Schlüssel wird in der Oberfläche nur maskiert angezeigt.
 
@@ -202,11 +242,15 @@ Unter **Live → Auto-Watch** Kanäle hinzufügen. ClipForge prüft sie alle 2 M
 
 | Layout | Beschreibung |
 |---|---|
-| Auto | folgt dem Hauptgesicht mit ruhiger Kameraführung (Totzone + Glättung) |
+| Blur (Standard) | ganzes Bild in der Mitte, darüber und darunter dasselbe Video unscharf; Untertitel stehen in der freien Fläche unter dem Bild |
+| Gesicht | folgt dem Hauptgesicht mit ruhiger Kameraführung (Totzone + Glättung) |
 | Crop | fester Ausschnitt, im Player ziehbar |
 | Facecam | Facecam oben, Gameplay unten; Facecam automatisch erkennen oder Rechteck ziehen |
-| Blur | ganzes Bild auf unscharfem Hintergrund |
 | Fit | ganzes Bild mit Balken |
+
+### Überschrift
+
+Zwei bis drei Wörter stehen die ganze Zeit über dem Bild (schwarz auf weiß, Export-Tab „Überschrift“, leer = keine). Für vorgeschlagene Clips ist sie vorbelegt: mit Claude aus dem Transkript, ohne Zugang aus den Namen, die Zuschauer den Clips derselben Szene gegeben haben, sonst Streamer und auffälligstes Hauptwort. Die lokalen Vorschläge treffen den Inhalt nur manchmal, deshalb vor dem Erstellen ansehen.
 
 ### Untertitel-Stile
 
@@ -214,8 +258,8 @@ Im Export-Tab gibt es eine **Stil-Galerie**: jede Kachel ist ein echtes libass-S
 
 | Preset | Schrift | Look | Standard-Animation |
 |---|---|---|---|
-| **Apple Glass** (Standard) | Inter Display | Text auf echter Glas-Pille (Weichzeichner, Randlicht, Schatten), dunkel/hell | Wort für Wort |
-| Impact | Anton | große Großbuchstaben, dicke Kontur, gelber Akzent, 2 Wörter | Bounce |
+| **Impact** (Standard) | Anton | große Großbuchstaben, dicke Kontur, gelber Akzent, 2 Wörter | Bounce |
+| Apple Glass | Inter Display | Text auf echter Glas-Pille (Weichzeichner, Randlicht, Schatten), dunkel/hell | Wort für Wort |
 | Bold Pop | Inter Black | kräftig, aktives Wort ploppt farbig | Wort für Wort |
 | Karaoke | Inter Bold | ganze Zeile, gesprochenes Wort färbt sich | Highlight |
 | Highlight-Box | Inter Bold | farbige Box hinter dem aktiven Wort | Highlight |
@@ -260,7 +304,7 @@ Upload-optimiert für YouTube Shorts, TikTok und Instagram Reels (gemäß YouTub
 - **GOP**: geschlossen, Keyframe alle 0,5 s, 2 B-Frames, `faststart`.
 - **Skalierung**: Lanczos mit exakter Rundung; hochskalierte Ausschnitte (z. B. 1080p-Crop → 1080×1920, Faktor 1,78) werden dezent mit Contrast Adaptive Sharpening nachgeschärft – vor Glas-Pille und Schrift, damit Text nicht überschärft wird.
 - **Auflösung**: 9:16 als 1080×1920 (TikTok/Reels) oder **2160×3840 „4K für Shorts“** – YouTube vergibt 4K-Uploads den hochwertigeren VP9/AV1-Encode, auch bei Wiedergabe in 1080p.
-- **Lautheit**: Zwei-Pass-`loudnorm` auf −14 LUFS / −1 dBTP (linear, kein Pumpen), hochwertiges SoX-Resampling.
+- **Lautheit**: Zwei-Pass-`loudnorm` auf −14 LUFS / −1 dBTP (linear, kein Pumpen), hochwertiges SoX-Resampling. Im Export-Bereich regelt **Lautstärke** das fertige Video von stumm bis 200 % (100 % = normal, Spitzen werden abgefangen). Derselbe Wert ist unter **Live** direkt am wartenden Clip und in der **Bibliothek** am fertigen Video änderbar; dort wird nur der Ton neu geschrieben, immer ausgehend vom ursprünglichen Video. Der Regler oben auf jeder Seite (im Dashboard in der Leiste) und am Player gilt nur fürs Anhören.
 
 Der Export liest nur den benötigten Abschnitt direkt aus der Originalquelle (framegenau, ein einziger Encode). 16:9 behält die Quellauflösung. Im Export-Panel lässt sich der Encoder pro Clip auf Auto/GPU/CPU stellen.
 
@@ -311,7 +355,7 @@ Bei Login-, Alters- oder Mitgliedersperren: in den Einstellungen „Cookies aus 
 ### Tests
 
 ```bash
-cd backend && uv run pytest                 # 49 Tests: URL-Parser, Fehler, Scoring, Viralität, Kalibrierung, Auto-Watch, Untertitel, Encoder-Argumente, HDR, E2E-Render
+cd backend && uv run pytest                 # URL-Parser, Fehler, Scoring, Viralität, Kalibrierung, Auto-Watch, Untertitel, Encoder-Argumente, HDR, E2E-Render
 cd frontend && pnpm test                    # Vitest
 cd frontend && pnpm e2e                     # Playwright: Theme-Switch, Fehlermeldung, Editor → Export → Bibliothek, Viralität/Upload/Auto-Watch
 ```

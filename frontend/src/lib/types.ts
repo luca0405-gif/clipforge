@@ -21,6 +21,8 @@ export type Project = {
   has_analysis: boolean;
   created_at: string;
   clip_count?: number;
+  /** Clip eines aussortierten Projekts, sonst null */
+  sorted_out_clip?: string | null;
 };
 
 export type Chapter = { start: number; end: number; title: string };
@@ -76,6 +78,7 @@ export type ExportSettings = {
   glass_mode: "dark" | "light";
   quality: "max" | "high" | "fast";
   normalize: boolean;
+  volume: number;
   focus_x: number;
   focus_y: number;
   content?: Rect | null;
@@ -86,6 +89,7 @@ export type ExportSettings = {
   resolution: "1080" | "2160";
   sharpen: boolean;
   encoder_mode: "auto" | "gpu" | "cpu";
+  headline: string;
 };
 
 export type ViralityFactor = {
@@ -150,6 +154,13 @@ export type Clip = {
   virality_info: ViralityInfo | Record<string, never>;
   post: PostText | Record<string, never>;
   settings: Partial<ExportSettings>;
+  waiting: boolean;
+};
+
+/** Automatisch geholter Clip, der auf Freigabe zum Erstellen wartet. */
+export type WaitingClip = {
+  id: string; project_id: string; title: string; channel: string; duration: number; clip_created_at: string | null;
+  settings: Partial<ExportSettings>; reasons: string[]; thumb_url: string; path: string;
 };
 
 export type Export = {
@@ -220,6 +231,12 @@ export type Watch = {
   top_n: number;
   min_virality: number;
   export_settings: Partial<ExportSettings>;
+  mode: "vod" | "clips";
+  clips_per_day: number;
+  review: boolean;
+  tiktok_account_id: string;
+  tiktok_handle: string;
+  seen_clips: { slug: string; created: string; picked_at: string; project_id: string; state?: string }[];
   status: "idle" | "live" | "waiting_vod" | "processing" | "error";
   is_live: boolean;
   live_title: string;
@@ -244,8 +261,14 @@ export type Calibration = {
 
 type TikTokMetrics = { views: number | null; likes: number | null; comments: number | null; shares: number | null; saves: number | null };
 export type TikTokAccount = {
-  id: string; source: "public" | "api"; username: string; display_name: string; avatar_url: string; error: string; synced_at: string | null;
+  id: string; source: "public" | "api"; username: string; display_name: string; avatar_url: string; error: string; synced_at: string | null; can_upload: boolean;
 };
+export type TikTokDraft = {
+  id: string; export_id: string; project_id: string; account_id: string; account: string; title: string; channel: string; text: string;
+  status: "waiting" | "processing" | "inbox" | "posted" | "error" | "expired" | "discarded";
+  clip_created_at: string; created_at: string; sent_at: string | null; attempts: number; error: string; has_file: boolean;
+};
+export type PhoneInfo = { enabled: boolean; topic: string; server: string; link: string; qr: string };
 export type TikTokVideo = TikTokMetrics & {
   id: string; account_id: string; title: string; url: string; cover_url: string; duration: number;
   posted_at: string | null; updated_at: string; listed: boolean;

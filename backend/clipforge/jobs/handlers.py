@@ -10,12 +10,12 @@ from typing import Any
 import numpy as np
 from sqlmodel import col, select
 
-from ..analysis import ai_select
+from ..analysis import ai_select, vocab
 from ..analysis import signals as sig
 from ..analysis.audio import analyze_audio
 from ..analysis.audio_events import detect_events
 from ..analysis.scenes import detect_scenes
-from ..analysis.scorer import find_highlights
+from ..analysis.scorer import Highlight, find_highlights
 from ..analysis.transcript import pick_model, transcribe
 from ..analysis.virality import ProjectSignals
 from ..core.config import get_settings
@@ -25,6 +25,7 @@ from ..db.models import Clip, Export, Project
 from ..db.session import session_scope
 from ..publish.metadata import generate_post
 from ..render.pipeline import prepare_captions, render_export
+from ..social import drafts
 from ..sources import ytdlp
 from ..sources.media import check_disk, probe, run_ffmpeg
 from ..sources.twitch_chat import download_chat, load_messages
@@ -189,7 +190,7 @@ def analyze(ctx: JobContext) -> dict:
                 part = pdir / "transcript.partial.json"
                 stage = "Transkription wird fortgesetzt" if part.exists() else "Transkription (Whisper)"
                 res = transcribe(src, dur, on_progress=ctx.sub(0.02, 0.6, stage), check_cancel=ctx.check_cancel,
-                                 partial=part)
+                                 partial=part, language=vocab.language_for(project.channel) or None)
                 tfile.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
                 segments = res["segments"]
             _save_project(project.id, has_transcript=True)
@@ -239,7 +240,11 @@ def analyze(ctx: JobContext) -> dict:
             sentence_starts=[s["start"] for s in segments], sentence_ends=[s["end"] for s in segments],
             scene_cuts=scenes, segments=segments)
         ai_note = ""
-        if segments and ai_select.enabled():
+        if opts.get("whole_clip"):  # fertiger Twitch-Clip: ganz übernehmen statt darin nach Stellen zu suchen
+            end = min(dur, probe(src)["duration"] or dur)
+            highlights = [Highlight(start=0.0, end=end, peak=float(np.argmax(score)) if len(score) else 0.0,
+                                    score=float(np.mean(score)) if len(score) else 0.0, title=project.title)]
+        elif segments and ai_select.enabled():
             ctx.progress(0.94, "Claude wählt Stellen nach Inhalt")
             count = int(opts.get("count", 10))
             try:
@@ -262,10 +267,13 @@ def analyze(ctx: JobContext) -> dict:
 
         with session_scope() as s:
             exported = {e.clip_id for e in s.exec(select(Export).where(Export.project_id == project.id)).all()}
+            held = [(c.start, c.end) for c in s.exec(select(Clip).where(Clip.project_id == project.id)).all() if c.waiting]
             for c in s.exec(select(Clip).where(Clip.project_id == project.id, Clip.origin == "auto")).all():
-                if c.id not in exported:
+                if c.id not in exported and not c.waiting:
                     s.delete(c)
             for i, h in enumerate(highlights, 1):
+                if any(abs(a - h.start) < 0.5 and abs(b - h.end) < 0.5 for a, b in held):
+                    continue  # wartet schon auf Freigabe, mit den Einstellungen des Nutzers
                 s.add(Clip(project_id=project.id, title=h.title or f"Highlight {i}", start=h.start, end=h.end,
                            origin="auto", score=h.score, reasons=h.reasons))
             s.flush()
@@ -298,6 +306,10 @@ def analyze(ctx: JobContext) -> dict:
         if opts.get("auto_export"):
             ctx.progress(0.99, "Beste Clips werden exportiert")
             auto_export(ctx, project.id, opts["auto_export"])
+        if opts.get("choose"):
+            from ..live import clip_choice
+
+            clip_choice.settle(opts.get("watch_id", ""))
     except BaseException:
         _save_project(project.id, status="ready")
         raise
@@ -368,6 +380,7 @@ def render(ctx: JobContext) -> dict:
                        **{k: result[k] for k in ("fps", "loudness_pass", "sharpen", "tonemapped")}}
         s.add(ex)
         s.commit()
+    drafts.enqueue(ctx.ref_id)
     return result
 
 

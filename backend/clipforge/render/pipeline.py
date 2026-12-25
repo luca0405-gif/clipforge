@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ..analysis import vocab
 from ..analysis.faces import track_faces
 from ..analysis.transcript import detect_language, transcribe
 from ..core.config import get_settings
@@ -17,9 +19,9 @@ from ..core.paths import export_dir, fonts_dir, project_dir
 from ..sources.media import check_disk, probe, run_ffmpeg
 from ..sources.url_parser import parse_source
 from ..sources.ytdlp import resolve_streams
-from ..system.binaries import NO_WINDOW, available_filters, ffmpeg_path, pick_encoder
+from ..system.binaries import NO_WINDOW, available_filters, ffmpeg_path, ffprobe_path, pick_encoder
 from . import builder
-from .captions import build_ass, build_srt, glass_box, group_words, resolve_style
+from .captions import below_picture, build_ass, build_headline, build_srt, glass_box, group_words, resolve_style
 
 if TYPE_CHECKING:
     from ..db.models import Clip, Export, Project
@@ -50,8 +52,33 @@ def resolve_inputs(project: Project) -> dict:
     ref = parse_source(project.url)
     res = resolve_streams(ref, get_settings().export_max_height)
     if not res.get("width") or not res.get("height"):
-        res["width"], res["height"] = project.width or 1920, project.height or 1080
+        res["width"], res["height"] = _source_size(project, res)
     return res
+
+
+def _source_size(project: Project, res: dict) -> tuple[int, int]:
+    """Bildgröße, wenn yt-dlp sie nicht kennt (Twitch-Clips: nur die Höhe). Eine falsche Breite verschiebt den Ausschnitt."""
+    inp = next((i for i in res["inputs"] if i.get("has_video")), None)
+    if inp:
+        args = [ffprobe_path(), "-v", "error"]
+        if not inp.get("local") and inp.get("headers"):
+            args += ["-headers", "".join(f"{k}: {v}\r\n" for k, v in inp["headers"].items())]
+        args += ["-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", inp["url"]]
+        try:
+            out = subprocess.run(args, capture_output=True, text=True, timeout=60, creationflags=NO_WINDOW).stdout
+            w, h = (int(x) for x in out.strip().splitlines()[0].split("x")[:2])
+            if w > 0 and h > 0:
+                return w, h
+        except (subprocess.TimeoutExpired, OSError, ValueError, IndexError):
+            log.warning("Größe der Quelle nicht lesbar, nutze das Seitenverhältnis der Vorschau")
+    height = res.get("height") or project.height or 1080
+    if project.width and project.height:
+        return round(project.width / project.height * height), height
+    try:
+        info = probe(project_dir(project.id) / "proxy.mp4")
+        return round(info["width"] / info["height"] * height / 2) * 2, height
+    except (ClipError, OSError, ZeroDivisionError):
+        return round(height * 16 / 9), height
 
 
 def _measure_loudness(inp: dict, start: float, duration: float, ctx: JobContext) -> dict | None:
@@ -115,6 +142,17 @@ def cap_word_times(segments: list[dict]) -> list[dict]:
     return segments
 
 
+def drop_ellipses(segments: list[dict]) -> list[dict]:
+    """Auslassungspunkte entfernen, die Whisper bei Pausen setzt („...Potatoes...“)."""
+    out = []
+    for seg in segments:
+        words = [{**w, "word": re.sub(r"^(\s*)(?:\.{2,}|…)+|(?:\.{2,}|…)+$", r"\1", w["word"])} for w in seg.get("words") or []]
+        words = [w for w in words if w["word"].strip()]
+        if words:
+            out.append({**seg, "words": words, "text": "".join(w["word"] for w in words).strip()})
+    return out
+
+
 def _split_words(words: list[dict]) -> list[dict]:
     """Ein Feld mit Leerzeichen („ich bin“) wird zu mehreren Wörtern; die Zeit wird nach Länge aufgeteilt."""
     out = []
@@ -165,7 +203,8 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
 
     - Im Editor geprüfter/bearbeiteter Text: hat immer Vorrang.
 
-    - Projekt-Transkript von faster-whisper (CPU/CUDA): direkt verwenden.
+    - Projekt-Transkript von faster-whisper (CPU/CUDA): direkt verwenden. Ausnahme sind fertige Twitch-Clips: Sie
+      sind kurz und gehen oft ungeprüft weiter, deshalb immer mit der genauesten Stufe.
     - Projekt-Transkript von der schnellen GPU-Transkription (whisper.cpp/Vulkan): gut genug, um Highlights zu
       finden, aber bei Musik/Rufen ungenau (falscher Text, Wörter ohne Dauer). Darum nur den Clipbereich mit
       faster-whisper auf der CPU neu transkribieren (~1 s je Sekunde Clip). Scheitert das, GPU-Text verwenden.
@@ -177,10 +216,10 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
     tfile = pdir / "transcript.json"
     if tfile.exists():
         data = json.loads(tfile.read_text(encoding="utf-8"))
-        if data.get("device") != "vulkan":
+        if data.get("device") != "vulkan" and (project.kind != "clip" or data.get("model") == PRECISE_MODEL):
             return data["segments"]
         try:
-            lang = data.get("language") or ""
+            lang = vocab.language_for(project.channel) or data.get("language") or ""
             if not lang:
                 # Ältere GPU-Transkripte ohne Sprache: einmal übers ganze Video bestimmen und merken
                 src = pdir / "proxy.mp4" if (pdir / "proxy.mp4").exists() else Path(project.url)
@@ -192,7 +231,7 @@ def _clip_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: flo
             return _range_transcript(project, clip, ctx, start_p, end_p, device="cpu",
                                      language=lang or None, model=PRECISE_MODEL)
         except ClipError as e:
-            log.warning("Genaue Clip-Transkription fehlgeschlagen, nutze GPU-Transkript: %s %s", e.message, e.detail)
+            log.warning("Genaue Clip-Transkription fehlgeschlagen, nutze Projekt-Transkript: %s %s", e.message, e.detail)
             return data["segments"]
     return _range_transcript(project, clip, ctx, start_p, end_p)
 
@@ -209,8 +248,20 @@ def _range_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: fl
                 "-ar", "16000", str(wav)], duration=clip.end - s0 + pad, ctx=ctx,
                error_code=ErrorCode.TRANSCRIBE_FAILED, error_msg="Audio für Untertitel konnte nicht gelesen werden.")
     try:
-        res = transcribe(wav, clip.end - s0 + pad, on_progress=ctx.sub(start_p, end_p), check_cancel=ctx.check_cancel,
+        length = clip.end - s0 + pad
+        words = vocab.words_for(project.channel, language) if model else []
+        mid_p = (start_p + end_p) / 2 if words else end_p
+        res = transcribe(wav, length, on_progress=ctx.sub(start_p, mid_p), check_cancel=ctx.check_cancel,
                          device=device, language=language, model=model, precise=model is not None)
+        if words and res["segments"]:
+            # Zweiter Durchlauf mit den Wörtern des Streamers; übernommen werden nur verhörte Listenwörter
+            try:
+                boosted = transcribe(wav, length, on_progress=ctx.sub(mid_p, end_p), check_cancel=ctx.check_cancel,
+                                     device=device, language=language or res.get("language"), model=model,
+                                     precise=True, hotwords=", ".join(words))
+                res["segments"] = vocab.fuse(res["segments"], boosted["segments"], words)
+            except ClipError as e:
+                log.warning("Durchlauf mit Wortliste fehlgeschlagen, nutze Text ohne: %s %s", e.message, e.detail)
     finally:
         wav.unlink(missing_ok=True)
     for seg in res["segments"]:
@@ -219,7 +270,7 @@ def _range_transcript(project: Project, clip: Clip, ctx: JobContext, start_p: fl
         for w in seg["words"]:
             w["start"] += s0
             w["end"] += s0
-    return cap_word_times(res["segments"])
+    return cap_word_times(drop_ellipses(res["segments"]))
 
 
 def _checkpoint(work: Path, name: str, key: Any, fn: Callable[[], Any]) -> Any:
@@ -234,6 +285,11 @@ def _checkpoint(work: Path, name: str, key: Any, fn: Callable[[], Any]) -> Any:
     value = fn()
     f.write_text(json.dumps({"key": key, "value": value}), encoding="utf-8")
     return value
+
+
+def _content_ratio(spec: builder.LayoutSpec, sw: int, sh: int) -> float:
+    r = builder.Rect.of(spec.content)
+    return r.w * sw / max(1.0, r.h * sh)
 
 
 def _fps_value(s: str) -> float:
@@ -264,10 +320,11 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
         pdir = project_dir(project.id)
         tsrc = pdir / "proxy.mp4" if (pdir / "proxy.mp4").exists() else Path(project.url)
         pinfo = probe(tsrc)
-        tr = _checkpoint(work, "track", [clip.start, clip.end], lambda: track_faces(
+        tr = _checkpoint(work, "track", [clip.start, clip.end, 2], lambda: track_faces(
                          tsrc, clip.start, clip.end, pinfo["width"], pinfo["height"],
                          on_progress=ctx.sub(0.04, 0.15, "Gesichter werden verfolgt"), check_cancel=ctx.check_cancel))
         spec.track = tr["keyframes"]
+        spec.fps = float(src.get("fps") or 30)
 
     # Untertitel
     style = resolve_style(settings)
@@ -278,6 +335,8 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
         segments = _checkpoint(work, "transcript", [clip.start, clip.end, 3, cap.stat().st_mtime if cap.exists() else 0],
                                lambda: _clip_transcript(project, clip, ctx, 0.15, 0.3))
         groups = group_words(segments, clip.start, clip.end, style)
+        if spec.layout in ("blur", "fit") and (settings.get("caption_opts") or {}).get("position") is None:
+            style = below_picture(style, groups, ow, oh, _content_ratio(spec, sw, sh))
         if groups:
             gbox = glass_box(groups, style, ow, oh)
             (work / "captions.ass").write_text(
@@ -286,9 +345,13 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
             srt = work / "captions.srt"
             srt.write_text(build_srt(groups), encoding="utf-8")
             export.srt_path = str(srt)
-        fonts = work / "fonts"
-        if not fonts.exists():
-            shutil.copytree(fonts_dir(), fonts, ignore=shutil.ignore_patterns("*.txt"))
+    headline = str(settings.get("headline") or "").strip()
+    if headline:
+        top = (oh - min(oh, ow / _content_ratio(spec, sw, sh))) / 2 if spec.layout in ("blur", "fit") else None
+        (work / "headline.ass").write_text(build_headline(headline, ow, oh, top), encoding="utf-8")
+    fonts = work / "fonts"
+    if (style or headline) and not fonts.exists():
+        shutil.copytree(fonts_dir(), fonts, ignore=shutil.ignore_patterns("*.txt"))
 
     # ffmpeg-Eingaben
     args: list[str] = []
@@ -335,6 +398,8 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
     fps = float(src.get("fps") or 30)
     out_fps = builder.output_fps(fps)
     post = []
+    if headline:
+        post.append("subtitles=headline.ass:fontsdir=fonts")
     if groups:
         post.append("subtitles=captions.ass:fontsdir=fonts")
     post.append(f"fps={out_fps}")  # konstante Bildrate (Twitch-VODs sind teils variabel)
@@ -350,7 +415,7 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
             measured = _checkpoint(work, "loudness", [clip.start, duration],
                                    lambda: _measure_loudness(src["inputs"][a_idx], clip.start, duration, ctx))
         graph.append(builder.audio_chain(f"[{a_idx}:a]", "[aout]", duration, normalize, measured,
-                                         soxr="soxr" in filters))
+                                         soxr="soxr" in filters, volume=float(settings.get("volume", 1.0))))
 
     quality = settings.get("quality") or s.quality
     encoder = pick_encoder(settings.get("encoder_mode", "auto"))

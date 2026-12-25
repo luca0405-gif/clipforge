@@ -64,3 +64,16 @@ def test_split_words_and_cap_long_words():
     assert [w["word"] for w in words] == [" ich", " bin"] and words[0]["end"] == words[1]["start"]
     segs = cap_word_times([{"start": 12.7, "end": 20.2, "words": [{"start": 12.7, "end": 20.2, "word": " bin"}]}])
     assert segs[0]["words"][0]["end"] < 14 and segs[0]["end"] == segs[0]["words"][0]["end"]
+
+
+def test_default_style_is_impact_bounce():
+    from pathlib import Path
+
+    from clipforge.api.schemas import ExportRequest
+    from clipforge.render.captions import DEFAULT_STYLE, STYLES
+
+    req = ExportRequest()
+    assert req.captions == DEFAULT_STYLE == next(iter(STYLES)) and req.word_anim == "auto"
+    assert (STYLES[req.captions].label, STYLES[req.captions].animation) == ("Impact", "bounce")
+    store = Path(__file__).parents[2] / "frontend/src/features/editor/store.ts"
+    assert f'captions: "{DEFAULT_STYLE}"' in store.read_text(encoding="utf-8")

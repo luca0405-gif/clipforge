@@ -4,6 +4,9 @@ Prüft angemeldete Kanäle in festem Takt (anonym über streamlink, kein API-Sch
 neue VOD gesucht, als Projekt angelegt, analysiert (Audio, Chat, Transkript) und – falls gewünscht – die viralsten Clips
 automatisch exportiert. Twitch braucht nach Streamende oft einige Minuten, bis das VOD erscheint; dann wird erneut
 gesucht.
+
+Im Modus „clips“ holt derselbe Takt stattdessen auffällige Zuschauer-Clips der letzten 24 Stunden (clip_feed.py) und
+übernimmt die besten (clip_choice.py), ganz ohne Mindest-Aufrufe. Danach werden wartende TikTok-Entwürfe gesendet.
 """
 from __future__ import annotations
 
@@ -19,10 +22,14 @@ from ..core.errors import ClipError, ErrorCode
 from ..db.models import Project, Watch
 from ..db.session import session_scope
 from ..jobs.manager import manager
+from ..social import drafts, tiktok
+from . import clip_choice, clip_feed
 
 log = logging.getLogger("clipforge.watcher")
 CHANNEL_RE = re.compile(r"^[a-z0-9_]{3,25}$")
 VOD_WAIT = timedelta(minutes=45)
+EXTRA_CHECKS = 6
+CLIP_INTERVAL = timedelta(minutes=10)  # die Clip-Liste großer Kanäle braucht viele Anfragen
 
 
 def normalize_channel(value: str) -> str:
@@ -103,7 +110,43 @@ def _save(wid: str, **fields) -> None:
             s.commit()
 
 
-def poll_once(watch_id: str) -> None:
+def poll_clips(w: Watch, now: datetime, extra: bool = False) -> None:
+    """Auffällige Szenen der letzten 24 Stunden holen und prüfen lassen; übernommen werden die besten (clip_choice).
+    extra=True sucht einmalig einen zusätzlichen Clip, unabhängig vom Tageskontingent."""
+    clip_choice.settle(w.id)
+    with session_scope() as s:
+        w = s.get(Watch, w.id) or w
+        free = w.clips_per_day - clip_choice.used(w, now, s)
+        fresh = sum(now - datetime.fromisoformat(x["picked_at"]) < clip_feed.DAY for x in w.seen_clips)
+    seen = list(w.seen_clips)
+    # Mehr prüfen als nötig, damit schwache wegfallen können; je Tag höchstens das Sechsfache
+    want = min(3 * free, 6 * w.clips_per_day - fresh) if free > 0 and not clip_choice.pending(w) else 0
+    if extra and not clip_choice.pending(w):
+        want = EXTRA_CHECKS
+    clips = clip_feed.newest_clips(w.channel) if want > 0 else []
+    for c, echoes in clip_feed.pick(clips, seen, want, now):
+        with session_scope() as s:
+            p = s.exec(select(Project).where(Project.url == c.url)).first()
+            known = p is not None  # schon von Hand importiert: nicht noch einmal schneiden
+            if not p:
+                p = Project(url=c.url, platform="twitch", kind="clip", source_id=c.slug, title=c.title,
+                            channel=w.channel, meta={"watch_id": w.id, "clip_created_at": c.created.isoformat(),
+                                                    "scene_titles": clip_feed.scene_titles(c, clips)[:20]})
+                s.add(p)
+                s.commit()
+                s.refresh(p)
+            pid = p.id
+        seen.append({"slug": c.slug, "created": c.created.isoformat(), "picked_at": now.isoformat(), "project_id": pid,
+                     "echoes": echoes, "state": "known" if known else "checking", "extra": extra})
+        _save(w.id, seen_clips=seen[-clip_feed.SEEN_LIMIT:], last_project_id=pid)
+        if not known:
+            manager.submit("ingest", pid, {"auto_analyze": True, "analyze_options": {
+                "source": "watch", "watch_id": w.id, "whole_clip": True, "scenes": False, "choose": True}})
+            log.info("Clip prüfen %s: %s (%s, %d weitere) → Projekt %s", w.channel, c.slug, c.created, echoes, pid)
+    _save(w.id, status="idle", error="", last_checked_at=now)
+
+
+def poll_once(watch_id: str, scheduled: bool = False, extra: bool = False) -> None:
     """Ein Prüfschritt für einen Kanal (läuft im Thread)."""
     with session_scope() as s:
         w = s.get(Watch, watch_id)
@@ -112,6 +155,10 @@ def poll_once(watch_id: str) -> None:
         w = Watch.model_validate(w.model_dump())
     now = datetime.now(UTC)
     try:
+        if w.mode == "clips":
+            if not (scheduled and w.last_checked_at and now - tiktok.utc(w.last_checked_at) < CLIP_INTERVAL):
+                poll_clips(w, now, extra)
+            return
         if w.status in ("idle", "live", "error"):
             st = check_live(w.channel)
             if st["live"]:
@@ -151,7 +198,11 @@ class Watcher:
             with session_scope() as s:
                 ids = [w.id for w in s.exec(select(Watch).where(Watch.enabled == True)).all()]  # noqa: E712
             for wid in ids:
-                await asyncio.to_thread(poll_once, wid)
+                await asyncio.to_thread(poll_once, wid, True)
+            try:
+                await asyncio.to_thread(drafts.tick)
+            except Exception:  # nie den Watcher-Loop abbrechen
+                log.exception("TikTok-Entwürfe")
             await asyncio.sleep(max(30, get_settings().watch_interval))
 
     def start(self) -> None:

@@ -51,8 +51,25 @@ def _clean_tags(tags: list[str], limit: int = 8) -> list[str]:
     return out[:limit]
 
 
+def clip_title(project: dict) -> str:
+    """Titel des Twitch-Clips, sofern brauchbar: ohne Emojis, !Befehle und Anhängsel, mindestens zwei echte Wörter."""
+    raw = re.split(r"\s[|•]\s|\s[-–]\s*!", project.get("title") or "")[0]
+    raw = re.sub(r"(?<!\S)!\w+", "", raw)
+    title = re.sub(r"\s+", " ", re.sub(r"[^\w\s.,!?&:%€$'’„“\"#+/()-]", "", raw)).strip(" -–:,")
+    if len(re.findall(r"[^\W\d_]{3,}", title)) < 2:
+        return f"Neuer Clip von {project['channel']}" if project.get("channel") else ""
+    return title if len(title) <= 70 else title[:67].rsplit(" ", 1)[0] + " …"
+
+
 def local_post(project: dict, clip: dict, segments: list[dict] | None) -> dict:
     """Heuristik ohne Netz: Titel aus der stärksten Aussage, Schlagwörter aus Transkript, Tags, Kanal."""
+    meta = project.get("meta") or {}
+    if project.get("kind") == "clip" and (known := clip_title(project)):
+        # Fertige Twitch-Clips: Einzelne Sätze und Wörter aus 30 s Gespräch ergeben ohne Zusammenhang keinen Titel
+        # und keine Hashtags, der Zuschauer hat dem Clip schon einen Namen gegeben
+        return {"title": known, "description": f"Clip aus dem Stream von {project.get('channel', '')}.",
+                "hashtags": _clean_tags([project.get("channel", ""), *meta.get("categories", [])[:1], "twitch",
+                                         "twitchclips", "streamer", "clips"]), "source": "lokal"}
     text = _clip_text(segments, clip["start"], clip["end"])
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if len(s.strip()) > 8]
     # Ausrufe/Fragen ziehen in Shorts am stärksten → bevorzugen, sonst die längste Aussage
@@ -67,7 +84,6 @@ def local_post(project: dict, clip: dict, segments: list[dict] | None) -> dict:
     words = [w.lower() for w in _WORD.findall(text)]
     freq = Counter(w for w in words if w not in STOP)
     keywords = [w.capitalize() for w, n in freq.most_common(6) if n >= 2][:3]
-    meta = project.get("meta") or {}
     tags = [project.get("channel", ""), *meta.get("categories", [])[:1], *keywords, *meta.get("tags", [])[:3],
             *BASE_TAGS.get(project.get("platform", ""), []), "highlights", "clips", "viral"]
     return {"title": title, "description": " ".join(desc_parts).strip(), "hashtags": _clean_tags(tags),

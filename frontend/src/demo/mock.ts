@@ -161,13 +161,13 @@ function makeProject(o: Partial<Project> & { video: "v1" | "v2"; kind: "stream" 
     return [{
       id: id(), project_id: pid, title: titles[i], start, end, origin: "auto" as const, score: round(base + 0.1, 3),
       reasons: ["Lautstärke-Peak", i !== 1 ? "Chat-Explosion" : "Szenenwechsel", "Viel Sprache"].slice(0, 2 + (i % 2)),
-      virality: vi.score, virality_info: vi, post: post(titles[i], o.kind === "stream" ? "Valorant" : "Podcast"), settings: {},
+      virality: vi.score, virality_info: vi, post: post(titles[i], o.kind === "stream" ? "Valorant" : "Podcast"), settings: {}, waiting: false,
     }, ...extra];
   });
   if (o.analyzed) {
     const vi = virality(0.42, 11);
     clips.push({ id: id(), project_id: pid, title: titles[3], start: 33, end: 44, origin: "manual", score: 0.5, reasons: ["Manuell"],
-      virality: vi.score, virality_info: vi, post: post(titles[3], o.kind === "stream" ? "Valorant" : "Podcast"), settings: {} });
+      virality: vi.score, virality_info: vi, post: post(titles[3], o.kind === "stream" ? "Valorant" : "Podcast"), settings: {}, waiting: false });
   }
   const p: Project = {
     id: pid, url: o.url ?? "", platform: o.platform ?? "twitch", kind: "vod", source_id: id(), title: o.title ?? "Projekt",
@@ -219,7 +219,7 @@ function seedData() {
     id: id(), channel: "nightowl_tv", enabled: true, auto_export: true, top_n: 3, min_virality: 55,
     export_settings: { aspect: "9:16", layout: "track", captions: "glass", quality: "max" }, status: "live", is_live: true,
     live_title: "RANKED BIS IMMORTAL – Tag 13 | !socials", live_started_at: now(74), last_checked_at: now(1),
-    last_vod_id: "2318845112", last_project_id: a.p.id, error: "",
+    last_vod_id: "2318845112", last_project_id: a.p.id, error: "", mode: "vod", clips_per_day: 1, tiktok_account_id: "", tiktok_handle: "", review: true, seen_clips: [],
   };
   db.watches.set(w.id, w);
 }
@@ -411,7 +411,7 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
     if (c === "clips") {
       if (M === "POST") {
         const vi = virality(0.35 + rnd() * 0.4, body.end - body.start);
-        const clip: Clip = { id: id(), project_id: b, title: body.title, start: body.start, end: body.end, origin: "manual", score: 0.5, reasons: ["Manuell"], virality: vi.score, virality_info: vi, post: post(body.title, "Valorant"), settings: {} };
+        const clip: Clip = { id: id(), project_id: b, title: body.title, start: body.start, end: body.end, origin: "manual", score: 0.5, reasons: ["Manuell"], virality: vi.score, virality_info: vi, post: post(body.title, "Valorant"), settings: {}, waiting: false };
         d.clips.push(clip);
         return clip;
       }
@@ -512,6 +512,8 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
       const none = { views: null, likes: null, comments: null, shares: null, saves: null };
       return { accounts: [], totals: { ...none, views_24h: null, views_7d: null, videos: 0, engagement: null }, daily: [], videos: [], tracking_since: null, synced_at: null };
     }
+    if (b === "drafts") return [];
+    if (b === "phone" && M === "GET") return { enabled: false, topic: "", server: "", link: "", qr: "" };
     throw notInDemo("TikTok verbinden");
   }
   if (a === "feedback") {
@@ -527,11 +529,13 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
     return { ...db.calibration, samples_now: db.calibration.samples };
   }
 
+  if (a === "waiting") return [];
   if (a === "watches" && !b) {
     if (M === "POST") {
       const w: Watch = { id: id(), channel: String(body.channel).replace(/.*twitch\.tv\//, ""), enabled: true, auto_export: !!body.auto_export, top_n: body.top_n ?? 3,
         min_virality: body.min_virality ?? 55, export_settings: body.export_settings ?? {}, status: "idle", is_live: false, live_title: "", live_started_at: null,
-        last_checked_at: now(), last_vod_id: "", last_project_id: "", error: "" };
+        last_checked_at: now(), last_vod_id: "", last_project_id: "", error: "",
+        mode: body.mode ?? "vod", clips_per_day: body.clips_per_day ?? 1, tiktok_account_id: "", tiktok_handle: "", review: true, seen_clips: [] };
       db.watches.set(w.id, w);
       return w;
     }

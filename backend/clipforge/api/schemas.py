@@ -4,6 +4,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from ..render.captions import DEFAULT_STYLE
+
 
 class ProjectCreate(BaseModel):
     url: str
@@ -43,6 +45,7 @@ class ClipUpdate(BaseModel):
     end: float | None = Field(None, gt=0)
     settings: dict[str, Any] | None = None
     post: PostText | None = None
+    waiting: bool | None = None
 
 
 class Rect(BaseModel):
@@ -68,24 +71,27 @@ class CaptionOpts(BaseModel):
 
 
 class CaptionPreview(BaseModel):
-    captions: str = Field("glass", pattern=r"^[a-z]+$")
+    captions: str = Field(DEFAULT_STYLE, pattern=r"^[a-z]+$")
     caption_opts: CaptionOpts | None = None
     word_anim: str = "auto"
     glass_mode: Literal["dark", "light"] = "dark"
     aspect: Literal["16:9", "9:16", "1:1", "4:5"] = "9:16"
     clip_id: str | None = None
+    layout: Literal["fit", "blur", "crop", "track", "split"] = "crop"
+    headline: str = Field("", max_length=40)
 
 
 class ExportRequest(BaseModel):
     aspect: Literal["16:9", "9:16", "1:1", "4:5"] = "9:16"
-    layout: Literal["fit", "blur", "crop", "track", "split"] = "crop"
-    captions: str = Field("glass", pattern=r"^[a-z]+$")  # Preset-ID aus /caption-styles oder "none"
+    layout: Literal["fit", "blur", "crop", "track", "split"] = "blur"  # ganzes Bild, Hintergrund unscharf
+    captions: str = Field(DEFAULT_STYLE, pattern=r"^[a-z]+$")  # Preset-ID aus /caption-styles oder "none"
     caption_opts: CaptionOpts | None = None
     glass_mode: Literal["dark", "light"] = "dark"
     # Animation; auto = Standard des Presets (siehe captions.ANIMATIONS)
     word_anim: Literal["auto", "reveal", "pop", "bounce", "highlight", "fade", "typewriter", "slide", "group"] = "auto"
     quality: Literal["max", "high", "fast"] | None = None
     normalize: bool = True
+    volume: float = Field(1.0, ge=0, le=2)  # nach der Normalisierung; 1 = unverändert
     # "1080": 1080×1920 (TikTok/Reels/Shorts), "2160": 2160×3840 für YouTube Shorts (besserer VP9/AV1-Encode)
     resolution: Literal["1080", "2160"] = "1080"
     sharpen: bool = True
@@ -97,6 +103,7 @@ class ExportRequest(BaseModel):
     facecam: Rect | None = None
     facecam_ratio: float = Field(0.4, ge=0.2, le=0.6)
     facecam_top: bool = True
+    headline: str = Field("", max_length=40)  # 2–3 Wörter über dem Bild, leer = keine
 
 
 class LiveStart(BaseModel):
@@ -115,6 +122,11 @@ class WatchCreate(BaseModel):
     top_n: int = Field(3, ge=1, le=20)
     min_virality: float = Field(55, ge=0, le=100)
     export_settings: dict[str, Any] = Field(default_factory=dict)
+    mode: Literal["vod", "clips"] = "vod"
+    clips_per_day: int = Field(1, ge=1, le=10)
+    review: bool = True
+    tiktok_account_id: str = ""
+    tiktok_handle: str | None = Field(None, max_length=200)  # None = bekannten Namen eintragen
 
 
 class WatchUpdate(BaseModel):
@@ -123,6 +135,24 @@ class WatchUpdate(BaseModel):
     top_n: int | None = Field(None, ge=1, le=20)
     min_virality: float | None = Field(None, ge=0, le=100)
     export_settings: dict[str, Any] | None = None
+    mode: Literal["vod", "clips"] | None = None
+    clips_per_day: int | None = Field(None, ge=1, le=10)
+    review: bool | None = None
+    tiktok_account_id: str | None = None
+    tiktok_handle: str | None = Field(None, max_length=200)
+
+
+class WaitingSettings(BaseModel):
+    settings: ExportRequest
+    future: bool = False  # auch als Vorgabe für künftige Clips merken
+
+
+class WaitingExport(BaseModel):
+    clip_ids: list[str] | None = None  # None = alle
+
+
+class VolumeChange(BaseModel):
+    volume: float = Field(ge=0, le=2)
 
 
 class PublishedAdd(BaseModel):

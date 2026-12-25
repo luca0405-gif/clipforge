@@ -3,11 +3,12 @@ import type { ExportSettings } from "../../lib/types";
 
 export const DEFAULT_EXPORT: ExportSettings = {
   aspect: "9:16",
-  layout: "track",
-  captions: "glass",
+  layout: "blur",
+  captions: "beast",
   glass_mode: "dark",
   quality: "max",
   normalize: true,
+  volume: 1,
   focus_x: 0.5,
   focus_y: 0.5,
   content: null,
@@ -19,6 +20,7 @@ export const DEFAULT_EXPORT: ExportSettings = {
   resolution: "1080",
   sharpen: true,
   encoder_mode: "auto",
+  headline: "",
 };
 
 type EditorState = {

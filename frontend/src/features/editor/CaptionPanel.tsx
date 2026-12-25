@@ -42,7 +42,7 @@ export function CaptionPanel({ project, clip }: { project: Project; clip: Clip |
   const customized = Object.values(opts).some((v) => v !== undefined && v !== null);
 
   const previewParams = useDebounced({
-    style: settings.captions, opts, anim: settings.word_anim, glass: settings.glass_mode, aspect: settings.aspect,
+    style: settings.captions, opts, anim: settings.word_anim, glass: settings.glass_mode, aspect: settings.aspect, layout: settings.layout, headline: settings.headline,
     clip: clip?.id ?? null,
   });
   const [loaded, setLoaded] = useState<string | null>(null);

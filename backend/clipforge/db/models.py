@@ -55,6 +55,7 @@ class Clip(SQLModel, table=True):
     virality_info: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     # Upload-Texte: {title, description, hashtags[], source}
     post: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    waiting: bool = Field(default=False, index=True)  # von „Neueste Clips“ geholt, wartet auf Freigabe zum Erstellen
     # Exporteinstellungen, die zuletzt benutzt wurden
     settings: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=_now)
@@ -101,7 +102,11 @@ class Job(SQLModel, table=True):
 
 
 class Watch(SQLModel, table=True):
-    """Auto-Watch: Twitch-Kanal beobachten; nach Stream-Ende VOD analysieren und beste Clips exportieren."""
+    """Auto-Watch für einen Twitch-Kanal.
+
+    mode „vod“: nach Stream-Ende das VOD analysieren und die besten Stellen exportieren.
+    mode „clips“: laufend die neuesten Zuschauer-Clips des Kanals holen und fertig schneiden.
+    """
     id: str = Field(default_factory=_id, primary_key=True)
     channel: str = Field(index=True)  # Twitch-Login, klein geschrieben
     enabled: bool = True
@@ -109,6 +114,13 @@ class Watch(SQLModel, table=True):
     top_n: int = 3
     min_virality: float = 55.0
     export_settings: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    mode: str = "vod"  # vod | clips
+    clips_per_day: int = 1  # nur „clips“: höchstens so viele Clips in 24 Stunden
+    review: bool = True  # nur „clips“: vor dem Erstellen auf Freigabe warten
+    tiktok_account_id: str = ""  # nur „clips“: fertige Clips als Entwurf an dieses Konto senden; leer = nicht senden
+    tiktok_handle: str = ""  # TikTok-Name des Streamers ohne @, wird im Beschreibungstext genannt
+    # Schon geholte Clips: [{slug, created, picked_at, project_id, echoes, state: checking|chosen|weak|failed|known}]
+    seen_clips: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     status: str = "idle"  # idle | live | waiting_vod | processing | error
     is_live: bool = False
     live_title: str = ""
@@ -130,6 +142,7 @@ class TikTokAccount(SQLModel, table=True):
     open_id: str = Field(default="", index=True)
     access_token: str = ""
     refresh_token: str = ""
+    scopes: str = ""  # kommagetrennt, wie bei der Anmeldung erlaubt
     token_expires_at: datetime | None = None
     error: str = ""
     synced_at: datetime | None = None
@@ -165,3 +178,21 @@ class TikTokSnapshot(SQLModel, table=True):
     comments: int | None = None
     shares: int | None = None
     saves: int | None = None
+
+
+class TikTokDraft(SQLModel, table=True):
+    """Fertiger Clip auf dem Weg ins TikTok-Postfach; gepostet wird er vom Nutzer in der TikTok-App."""
+    id: str = Field(default_factory=_id, primary_key=True)
+    export_id: str = Field(index=True)
+    project_id: str = ""
+    account_id: str = Field(index=True)
+    title: str = ""
+    channel: str = ""
+    clip_created_at: datetime = Field(default_factory=_now)
+    # waiting | processing | inbox | posted | error | expired | discarded
+    status: str = Field(default="waiting", index=True)
+    publish_id: str = ""
+    attempts: int = 0
+    error: str = ""
+    created_at: datetime = Field(default_factory=_now)
+    sent_at: datetime | None = None

@@ -9,6 +9,8 @@ import { useMotion } from "../../design/motion";
 import { api, ApiError } from "../../lib/api";
 import { fmtTime } from "../../lib/format";
 import { AutoWatch } from "./AutoWatch";
+import { Drafts } from "./Drafts";
+import { Waiting } from "./Waiting";
 
 export function LivePage() {
   const qc = useQueryClient();
@@ -27,6 +29,8 @@ export function LivePage() {
 
   return (
     <div className="page-inner">
+      <Waiting />
+      <Drafts />
       <AutoWatch />
       <motion.section className="card glass refract col" style={{ gap: "var(--space-4)" }} {...m.list}>
         <div className="row"><Radio size={18} style={{ color: "var(--danger)" }} /><h2>Live-Clipping</h2></div>

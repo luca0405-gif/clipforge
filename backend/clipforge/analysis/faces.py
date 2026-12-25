@@ -145,23 +145,34 @@ def track_faces(src: Path, start: float, end: float, src_w: int, src_h: int, *, 
     found = [p for _, p in raw if p]
     if not found:
         return {"detector": det.kind, "keyframes": [], "box": None, "coverage": 0.0}
-    # Lücken füllen (letzter bekannter Wert), dann ruhige Kameraführung: Totzone + exponentielle Glättung
-    keys = []
+    # Lücken füllen (letzter bekannter Wert), dann ruhige Kameraführung
     last = found[0]
-    cam_x, cam_y = last[0], last[1]
-    for t, p in raw:
-        if p:
-            last = p
-        tx, ty = last[0], last[1]
-        if abs(tx - cam_x) > 0.04:
-            cam_x += (tx - cam_x) * 0.35
-        if abs(ty - cam_y) > 0.06:
-            cam_y += (ty - cam_y) * 0.25
-        keys.append({"t": round(t, 3), "cx": round(cam_x, 4), "cy": round(cam_y, 4), "size": round(last[3], 4)})
+    filled = []
+    for _, p in raw:
+        last = p or last
+        filled.append(last)
+    xs, ys = camera_path([p[0] for p in filled], 0.05), camera_path([p[1] for p in filled], 0.08)
+    keys = [{"t": round(t, 3), "cx": round(float(x), 4), "cy": round(float(y), 4), "size": round(p[3], 4)}
+            for (t, _), x, y, p in zip(raw, xs, ys, filled, strict=True)]
     arr = np.array([(p[4], p[5], p[2], p[3]) for p in found])
     box = np.median(arr, axis=0).tolist()
     return {"detector": det.kind, "keyframes": keys, "coverage": round(len(found) / len(raw), 3),
             "box": {"x": box[0], "y": box[1], "w": box[2], "h": box[3]}}
+
+
+def camera_path(values: list[float], dead: float) -> np.ndarray:
+    """Ruhige Kamera: einzelne Ausreißer weg, stehen bleiben in der Totzone, Bewegungen weich an- und auslaufen lassen.
+    Szenenwechsel (Sprünge über 0,2) bleiben harte Schnitte."""
+    v = np.asarray(values, dtype=np.float64)
+    pad = np.pad(v, 2, mode="edge")
+    v = np.median(np.stack([pad[i: i + v.size] for i in range(5)]), axis=0)
+    held = v.copy()
+    for i in range(1, v.size):
+        held[i] = v[i] if abs(v[i] - held[i - 1]) > dead else held[i - 1]
+    kernel = np.exp(-0.5 * (np.arange(-6, 7) / 2.0) ** 2)
+    kernel /= kernel.sum()
+    parts = np.split(held, np.flatnonzero(np.abs(np.diff(held)) > 0.2) + 1)
+    return np.concatenate([np.convolve(np.pad(p, 6, mode="edge"), kernel, mode="valid") for p in parts])
 
 
 def suggest_facecam(box: dict | None) -> dict | None:

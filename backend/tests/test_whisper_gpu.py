@@ -163,7 +163,7 @@ def test_export_refines_gpu_transcript_on_cpu(tmp_path, monkeypatch):
         return [{"start": 10, "end": 12, "text": "Der Kapitän wird abgelöst", "words": []}]
 
     monkeypatch.setattr(pipeline, "_range_transcript", fake_range)
-    proj, clip = SimpleNamespace(id="x"), SimpleNamespace(id="c", start=10.0, end=20.0)
+    proj, clip = SimpleNamespace(id="x", kind="vod", channel=""), SimpleNamespace(id="c", start=10.0, end=20.0)
     segs = pipeline._clip_transcript(proj, clip, None, 0.1, 0.2)
     assert calls["args"] == ("cpu", "de", "large-v3") and segs[0]["text"] == "Der Kapitän wird abgelöst"
 
@@ -195,7 +195,7 @@ def test_export_detects_language_for_old_gpu_transcripts(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(pipeline, "_range_transcript",
                         lambda *a, **k: seen.update(k) or [])
-    proj = SimpleNamespace(id="x", url=str(tmp_path / "v.mp4"), duration=762.0)
+    proj = SimpleNamespace(id="x", url=str(tmp_path / "v.mp4"), duration=762.0, channel="")
     pipeline._clip_transcript(proj, SimpleNamespace(id="c", start=134.0, end=160.0), None, 0.1, 0.2)
     assert seen["language"] == "de"
     assert json.loads((pdir / "transcript.json").read_text())["language"] == "de"

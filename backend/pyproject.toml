@@ -21,6 +21,7 @@ dependencies = [
   "streamlink>=7.0",
   "anthropic>=1.0",
   "sherpa-onnx>=2.0.4,<3",
+  "segno>=1.6",
 ]
 
 [project.optional-dependencies]

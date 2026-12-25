@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlmodel import Session, col, select
 
+from ..analysis import vocab
 from ..analysis.faces import suggest_facecam, track_faces
 from ..analysis.virality import ProjectSignals, explain
 from ..core.config import get_settings
@@ -22,12 +23,14 @@ from ..db.session import get_session, session_scope
 from ..feedback import stats as feedback
 from ..jobs.handlers import proxy_path
 from ..jobs.manager import manager
+from ..live import waiting
 from ..live import watcher as watch_mod
 from ..live.recorder import live_manager
 from ..publish.metadata import generate_post
-from ..render.captions import ANIMATIONS, FONTS, STYLES, style_info
+from ..render.captions import ANIMATIONS, DEFAULT_STYLE, FONTS, STYLES, style_info
 from ..render.pipeline import captions_file, save_captions, saved_captions
 from ..render.preview import render_preview
+from ..social import drafts, phone
 from ..sources.media import probe
 from ..sources.url_parser import parse_source
 from ..system.binaries import NO_WINDOW, ffmpeg_path, system_report
@@ -98,8 +101,8 @@ def caption_styles() -> dict:
 
 
 @router.get("/caption-preview")
-def caption_preview(style: str = "glass", opts: str = "", anim: str = "auto", glass: str = "dark",
-                    aspect: str = "9:16", clip: str | None = None, tile: bool = False,
+def caption_preview(style: str = DEFAULT_STYLE, opts: str = "", anim: str = "auto", glass: str = "dark",
+                    aspect: str = "9:16", layout: str = "crop", headline: str = "", clip: str | None = None, tile: bool = False,
                     s: Session = Depends(get_session)) -> Response:
     """Standbild des Stils in echter Render-Darstellung (libass + Glas), optional auf einem Bild aus dem Clip.
 
@@ -107,7 +110,7 @@ def caption_preview(style: str = "glass", opts: str = "", anim: str = "auto", gl
     """
     try:
         body = schemas.CaptionPreview(captions=style, caption_opts=json.loads(opts) if opts else None,
-                                      word_anim=anim, glass_mode=glass, aspect=aspect, clip_id=clip)
+                                      word_anim=anim, glass_mode=glass, aspect=aspect, clip_id=clip, layout=layout, headline=headline)
     except ValueError as e:
         raise ClipError(ErrorCode.INVALID_RANGE, "Ungültige Vorschau-Parameter.", detail=str(e)) from e
     bg = None
@@ -116,7 +119,7 @@ def caption_preview(style: str = "glass", opts: str = "", anim: str = "auto", gl
         bg = _preview_background(c, _get(s, Project, c.project_id))
     img = render_preview(body.captions, body.caption_opts.model_dump() if body.caption_opts else None,
                          body.word_anim, body.glass_mode, body.aspect, bg,
-                         get_settings().data_dir / "cache" / "caption-previews", tile=tile)
+                         get_settings().data_dir / "cache" / "caption-previews", tile=tile, layout=body.layout, headline=body.headline)
     return Response(img, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
@@ -144,6 +147,11 @@ def create_project(body: schemas.ProjectCreate, s: Session = Depends(get_session
     ref = parse_source(body.url)
     existing = s.exec(select(Project).where(Project.url == ref.url, Project.status != "error")).first()
     if existing:
+        if existing.meta.get("watch_id"):  # selbst eingefügt: nicht mehr als aussortiert ausblenden
+            existing.meta = {**existing.meta, "kept": True}
+            s.add(existing)
+            s.commit()
+            s.refresh(existing)
         return existing
     p = Project(url=ref.url, platform=ref.platform, kind=ref.kind, source_id=ref.id,
                 title=Path(ref.url).stem if ref.platform == "local" else "")
@@ -162,7 +170,9 @@ def list_projects(s: Session = Depends(get_session)) -> list[dict]:
     counts: dict[str, int] = {}
     for c in s.exec(select(Clip)).all():
         counts[c.project_id] = counts.get(c.project_id, 0) + 1
-    return [{**p.model_dump(mode="json"), "clip_count": counts.get(p.id, 0)} for p in projects]
+    hidden = waiting.sorted_out(s)
+    return [{**p.model_dump(mode="json"), "clip_count": counts.get(p.id, 0),
+             "sorted_out_clip": hidden.get(p.id)} for p in projects]
 
 
 @router.get("/projects/{pid}")
@@ -354,6 +364,10 @@ def update_clip(cid: str, body: schemas.ClipUpdate, s: Session = Depends(get_ses
     c = _get(s, Clip, cid)
     p = _get(s, Project, c.project_id)
     data = body.model_dump(exclude_none=True)
+    if data.pop("waiting", c.waiting) and not c.waiting:
+        waiting.hold(s, c, data.pop("settings", None))
+    elif body.waiting is False:
+        c.waiting = False
     start, end = data.get("start", c.start), data.get("end", c.end)
     _check_range(p, start, end)
     for k, v in data.items():
@@ -401,7 +415,11 @@ def prepare_clip_captions(cid: str, s: Session = Depends(get_session)) -> Job:
 @router.put("/clips/{cid}/captions")
 def put_captions(cid: str, body: schemas.CaptionText, s: Session = Depends(get_session)) -> dict:
     c = _get(s, Clip, cid)
-    return save_captions(c.project_id, c, [seg.model_dump() for seg in body.segments], edited=True)
+    before = saved_captions(c.project_id, c)
+    data = save_captions(c.project_id, c, [seg.model_dump() for seg in body.segments], edited=True)
+    if before:
+        vocab.learn(_get(s, Project, c.project_id).channel, before["segments"], data["segments"])
+    return data
 
 
 @router.delete("/clips/{cid}/captions", status_code=204)
@@ -427,9 +445,10 @@ def export_clip(cid: str, body: schemas.ExportRequest, s: Session = Depends(get_
     settings = body.model_dump(mode="json")
     settings["quality"] = body.quality or get_settings().quality
     settings["range"] = [c.start, c.end]
-    c.settings = settings
+    title = waiting.title(c) if c.waiting else c.title
+    c.settings, c.waiting = settings, False
     s.add(c)
-    ex = Export(clip_id=c.id, project_id=p.id, title=c.title, aspect=body.aspect, settings=settings,
+    ex = Export(clip_id=c.id, project_id=p.id, title=title, aspect=body.aspect, settings=settings,
                 virality=c.virality, virality_info=c.virality_info)
     s.add(ex)
     s.commit()
@@ -440,6 +459,26 @@ def export_clip(cid: str, body: schemas.ExportRequest, s: Session = Depends(get_
     s.commit()
     s.refresh(ex)
     return ex
+
+
+# ------------------------------------------------------------------------------------------ Wartende Clips
+@router.get("/waiting")
+def list_waiting(removed: bool = False, s: Session = Depends(get_session)) -> list[dict]:
+    """Geholte Clips, die noch nicht erstellt sind; removed=true: aussortierte, zum Zurückholen."""
+    return waiting.listing(s, removed)
+
+
+@router.put("/waiting/settings")
+def set_waiting_settings(body: schemas.WaitingSettings, s: Session = Depends(get_session)) -> dict:
+    return {"updated": waiting.apply(s, body.settings.model_dump(mode="json"), body.future)}
+
+
+@router.post("/waiting/export", status_code=202)
+def export_waiting(body: schemas.WaitingExport, s: Session = Depends(get_session)) -> list[Export]:
+    """Wartende Clips mit ihren jeweiligen Einstellungen erstellen."""
+    chosen = [c.id for c, _ in waiting.rows(s) if body.clip_ids is None or c.id in body.clip_ids]
+    return [export_clip(cid, schemas.ExportRequest.model_validate(waiting.usable(_get(s, Clip, cid).settings)), s)
+            for cid in chosen]
 
 
 # ------------------------------------------------------------------------------------------------ Exporte
@@ -497,6 +536,22 @@ def open_folder(eid: str, s: Session = Depends(get_session)) -> dict:
     else:
         subprocess.Popen(["xdg-open", folder])
     return {"folder": folder}
+
+
+@router.put("/exports/{eid}/volume")
+def change_export_volume(eid: str, body: schemas.VolumeChange, s: Session = Depends(get_session)) -> Export:
+    """Lautstärke des fertigen Videos ändern, ohne es neu zu erstellen."""
+    from ..render import volume
+
+    e = _get(s, Export, eid)
+    if e.status != "done":
+        raise ClipError(ErrorCode.CONFLICT, "Das Video ist noch nicht fertig.")
+    path, settings = volume.change(_export_file(e, "video"), e.settings, body.volume)
+    e.path, e.settings, e.size_bytes = str(path), settings, path.stat().st_size
+    s.add(e)
+    s.commit()
+    s.refresh(e)
+    return e
 
 
 @router.delete("/exports/{eid}", status_code=204)
@@ -623,8 +678,14 @@ def create_watch(body: schemas.WatchCreate, s: Session = Depends(get_session)) -
         raise ClipError(ErrorCode.CONFLICT, f"{ch} wird bereits beobachtet.")
     if body.export_settings:
         schemas.ExportRequest.model_validate(body.export_settings)
+    if body.tiktok_account_id:
+        drafts.require_account(s, body.tiktok_account_id)
     w = Watch(channel=ch, auto_export=body.auto_export, top_n=body.top_n, min_virality=body.min_virality,
-              export_settings=body.export_settings)
+              export_settings=body.export_settings, mode=body.mode, clips_per_day=body.clips_per_day,
+              review=body.review,
+              tiktok_account_id=body.tiktok_account_id,
+              tiktok_handle=phone.HANDLES.get(ch, "") if body.tiktok_handle is None
+              else phone.clean_handle(body.tiktok_handle))
     s.add(w)
     s.commit()
     s.refresh(w)
@@ -637,6 +698,12 @@ def update_watch(wid: str, body: schemas.WatchUpdate, s: Session = Depends(get_s
     data = body.model_dump(exclude_none=True)
     if data.get("export_settings"):
         schemas.ExportRequest.model_validate(data["export_settings"])
+    if data.get("tiktok_account_id"):
+        drafts.require_account(s, data["tiktok_account_id"])
+    if "tiktok_handle" in data:
+        data["tiktok_handle"] = phone.clean_handle(data["tiktok_handle"])
+    if data.get("mode", w.mode) != w.mode:
+        w.status, w.is_live, w.error = "idle", False, ""
     for k, v in data.items():
         setattr(w, k, v)
     s.add(w)
@@ -652,9 +719,9 @@ def delete_watch(wid: str, s: Session = Depends(get_session)) -> None:
 
 
 @router.post("/watches/{wid}/check")
-async def check_watch(wid: str) -> Watch:
-    """Sofort prüfen (statt auf das nächste Intervall zu warten)."""
-    await asyncio.to_thread(watch_mod.poll_once, wid)
+async def check_watch(wid: str, extra: bool = False) -> Watch:
+    """Sofort prüfen; extra=true sucht im Clip-Modus einen zusätzlichen Clip, auch wenn das Tageskontingent weg ist."""
+    await asyncio.to_thread(watch_mod.poll_once, wid, False, extra)
     with session_scope() as s:
         return _get(s, Watch, wid)
 

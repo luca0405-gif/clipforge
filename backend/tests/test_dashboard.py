@@ -14,7 +14,7 @@ def test_summary_empty(client):
 
 def test_summary(client):
     with session_scope() as s:
-        s.add(Project(id="p", url="x", platform="twitch", kind="vod", title="Stream"))
+        s.add(Project(id="p", channel="kanal", meta={"clip_created_at": "2026-12-22T19:00:00+00:00"}, url="x", platform="twitch", kind="vod", title="Stream"))
         s.add(Export(id="a", clip_id="c", project_id="p", title="Alt", status="done", virality=90.4, thumb_path="t.jpg"))
         s.add(Export(id="b", clip_id="c", project_id="p", title="Neu", status="done", virality=20))
         s.add(Export(id="x", clip_id="c", project_id="p", title="Kaputt", status="error", virality=99))
@@ -31,6 +31,7 @@ def test_summary(client):
     assert d["projects"] == 1 and d["clips_done"] == 2
     assert [c["title"] for c in d["top_clips"]] == ["Alt", "Neu"] and [c["title"] for c in d["latest_clips"]] == ["Neu", "Alt"]
     assert d["top_clips"][0]["thumb_url"] == "http://testserver/api/exports/a/thumb" and d["top_clips"][1]["thumb_url"] == ""
+    assert {c["channel"] for c in d["latest_clips"]} == {"kanal"} and d["latest_clips"][0]["clip_created_at"] == "2026-12-22T19:00:00+00:00"
     assert [(j["id"], j["label"], j["project"], j["path"]) for j in d["jobs"]] == [("j", "Export", "Stream", "/p/p")]
     assert d["connections"]["twitch"][0]["is_live"] and d["connections"]["tiktok"][0]["views"] == 150
     assert len(client.get("/api/dashboard/summary?limit=1").json()["top_clips"]) == 1
@@ -51,6 +52,7 @@ def test_only_dashboard_may_embed(client, tmp_path, monkeypatch):
     c = TestClient(main.create_app())
     for path in ("/", "/library", "/index.html"):
         assert c.get(path).headers["content-security-policy"] == frame_policy()
+        assert c.get(path).headers["cache-control"] == "no-cache"  # nach einem Update sofort die neue Oberfläche
 
 
 def test_ping_is_readable_for_dashboard_only(client):

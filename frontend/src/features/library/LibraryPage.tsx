@@ -1,15 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Captions, Download, FolderOpen, Gauge, Library, Link2, Pencil, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
+import { Captions, Download, FolderOpen, Gauge, Library, Link2, Pencil, RefreshCw, RotateCcw, Send, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "../../components/toasts";
-import { Button, Dialog, Progress, Segmented, Tip } from "../../components/ui";
+import { Button, Dialog, Progress, Segmented, Slider, Tip } from "../../components/ui";
+import { PreviewVideo, volumeLabel } from "../../components/Volume";
 import { ViralityBadge, ViralityBreakdown, ViralityWhy } from "../../components/Virality";
 import { useMotion } from "../../design/motion";
 import { api } from "../../lib/api";
 import { fmtBytes, fmtRelative, fmtTime } from "../../lib/format";
 import { useJobs } from "../../lib/live";
+import { draftsOf, UploadDialog, uploadLabel, useDrafts } from "./Upload";
 import type { Calibration, Clip, Export, Published, ViralityInfo } from "../../lib/types";
 
 const PLATFORM: Record<Published["platform"], string> = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram" };
@@ -86,6 +88,29 @@ function PostCopy({ clip }: { clip: Clip | undefined }) {
   );
 }
 
+/** Lautstärke des fertigen Videos ändern; nur der Ton wird neu geschrieben. */
+function FinishedVolume({ ex }: { ex: Export }) {
+  const qc = useQueryClient();
+  const saved = typeof ex.settings.volume === "number" ? ex.settings.volume : 1;
+  const [value, setValue] = useState(saved);
+  useEffect(() => setValue(saved), [saved, ex.id]);
+  const save = useMutation({
+    mutationFn: () => api.exportVolume(ex.id, value),
+    onSuccess: (e) => { qc.setQueryData<Export[]>(["exports"], (old) => old?.map((x) => (x.id === e.id ? { ...x, path: e.path, size_bytes: e.size_bytes, settings: e.settings } : x))); toast.success("Lautstärke geändert", "Gilt jetzt im fertigen Video, auch beim Herunterladen."); },
+    onError: (e) => toast.error(e),
+  });
+  return (
+    <div className="opt-group">
+      <span className="eyebrow">Lautstärke im Video</span>
+      <div className="row" style={{ gap: "var(--space-3)" }}>
+        <span className="tnum" style={{ minWidth: 48, fontSize: "var(--text-sm)" }}>{volumeLabel(value)}</span>
+        <div className="grow"><Slider value={value} max={2} step={0.05} onChange={setValue} label="Lautstärke im fertigen Video" /></div>
+        <Button size="sm" onClick={() => save.mutate()} disabled={value === saved || save.isPending}>{save.isPending ? "Ändert …" : "Übernehmen"}</Button>
+      </div>
+    </div>
+  );
+}
+
 export function LibraryPage() {
   const qc = useQueryClient();
   const nav = useNavigate();
@@ -93,6 +118,8 @@ export function LibraryPage() {
   const exportsQ = useQuery({ queryKey: ["exports"], queryFn: () => api.exports() });
   const jobs = useJobs((s) => s.jobs);
   const [open, setOpen] = useState<Export | null>(null);
+  const [upload, setUpload] = useState<Export | null>(null);
+  const drafts = useDrafts();
   const [filter, setFilter] = useState<"all" | "9:16" | "1:1" | "16:9">("all");
   const [sort, setSort] = useState<"viral" | "new">("viral");
   const feedbackQ = useQuery({ queryKey: ["feedback"], queryFn: () => api.feedback() });
@@ -157,6 +184,9 @@ export function LibraryPage() {
                     <span className="subtle">{e.status === "done" ? `${e.width}×${e.height} · ${fmtBytes(e.size_bytes)} · ` : ""}{fmtRelative(e.created_at)}</span>
                     {e.status === "done" && <ViralityWhy info={e.virality_info} max={1} />}
                     {e.published.some((p) => p.views != null) && <span className="subtle tnum">{fmtViews(e.published.reduce((s, p) => s + (p.views ?? 0), 0))} echte Aufrufe</span>}
+                    {e.status === "done" && <span role="button" tabIndex={0} className={`btn sm lib-upload${/ochladen/.test(uploadLabel(draftsOf(drafts.data, e.id))) ? " primary" : ""}`} data-testid="upload-card"
+                      onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ev.stopPropagation(); setUpload(e); } }}
+                      onClick={(ev) => { ev.stopPropagation(); setUpload(e); }}><Send />{uploadLabel(draftsOf(drafts.data, e.id))}</span>}
                   </div>
                 </motion.button>
               );
@@ -169,14 +199,16 @@ export function LibraryPage() {
           <>
             <div className="lib-detail">
               <div className="col" style={{ gap: "var(--space-3)", minWidth: 0 }}>
-              <video className="preview-video" src={api.exportFile(open.id)} controls autoPlay playsInline />
+              <PreviewVideo src={`${api.exportFile(open.id)}?v=${encodeURIComponent(String((openNow ?? open).settings.volume ?? 1))}`} />
+              {openNow && <FinishedVolume ex={openNow} />}
             <div className="row" style={{ flexWrap: "wrap" }}>
               <span className="badge">{open.width}×{open.height}</span>
               <span className="badge">{fmtBytes(open.size_bytes)}</span>
               {typeof open.settings.encoder === "string" && <span className="badge">{open.settings.encoder}</span>}
               {typeof open.settings.quality === "string" && <span className="badge accent">{({ max: "Maximale Qualität", high: "Hohe Qualität", fast: "Schnell" } as Record<string, string>)[open.settings.quality] ?? open.settings.quality}</span>}
               <span className="spacer" />
-              <a className="btn primary" href={api.exportFile(open.id, true)}><Download />Herunterladen</a>
+              <Button variant="primary" onClick={() => setUpload(open)}><Send />{uploadLabel(draftsOf(drafts.data, open.id))}</Button>
+              <a className="btn" href={api.exportFile(open.id, true)}><Download />Herunterladen</a>
               {open.srt_path && <a className="btn" href={api.exportSrt(open.id)}><Captions />SRT</a>}
               <Button onClick={() => api.openFolder(open.id).catch((e) => toast.error(e))}><FolderOpen />Ordner</Button>
               <Button onClick={() => nav(`/p/${open.project_id}`)}><Pencil />Nachbearbeiten</Button>
@@ -192,6 +224,7 @@ export function LibraryPage() {
           </>
         )}
       </Dialog>
+      <UploadDialog ex={upload} onClose={() => setUpload(null)} />
     </div>
   );
 }

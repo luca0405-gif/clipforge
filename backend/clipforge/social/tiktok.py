@@ -1,6 +1,6 @@
 """TikTok-Anbindung: Kennzahlen zu jedem hochgeladenen Video abrufen und ihren Verlauf speichern.
 
-Zwei Wege, beide nur lesend:
+Zwei Wege zu den Zahlen (Clips als Entwurf senden: siehe drafts.py):
 - „public“: öffentliches Profil über yt-dlp, nur der Nutzername ist nötig. Liefert auch gespeicherte Videos (saves).
 - „api“: offizielle Anmeldung (Login Kit für Desktop, PKCE) und Display API v2. Braucht eine eigene TikTok-App
   (Client Key/Secret); im Sandbox-Modus reicht das ohne Prüfung durch TikTok für die eigenen Konten.
@@ -26,7 +26,7 @@ from sqlmodel import select
 
 from ..core.config import get_settings
 from ..core.errors import ClipError, ErrorCode
-from ..db.models import TikTokAccount, TikTokSnapshot, TikTokVideo
+from ..db.models import TikTokAccount, TikTokDraft, TikTokSnapshot, TikTokVideo, Watch
 from ..db.session import session_scope
 
 log = logging.getLogger("clipforge.tiktok")
@@ -34,6 +34,7 @@ log = logging.getLogger("clipforge.tiktok")
 AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/"
 API = "https://open.tiktokapis.com/v2"
 SCOPES = "user.info.basic,video.list"
+UPLOAD_SCOPE = "video.upload"  # Clips als Entwurf ins Postfach legen; nur auf Wunsch, die App muss es freigeben
 VIDEO_FIELDS = ("id,title,video_description,create_time,cover_image_url,share_url,duration,"
                 "view_count,like_count,comment_count,share_count")
 MAX_VIDEOS = 500  # pro Konto und Abruf
@@ -41,7 +42,7 @@ METRICS = ("views", "likes", "comments", "shares", "saves")
 LOGIN_TTL = 900.0
 
 _sync_lock = threading.Lock()
-_logins: dict[str, tuple[str, float]] = {}  # state -> (code_verifier, Startzeit)
+_logins: dict[str, tuple[str, float, bool]] = {}  # state -> (code_verifier, Startzeit, aus dem Dashboard)
 
 
 def utc(d: datetime) -> datetime:
@@ -153,16 +154,16 @@ def redirect_uri() -> str:
     return f"http://127.0.0.1:{get_settings().port}/api/tiktok/callback/"
 
 
-def login_url() -> str:
+def login_url(upload: bool = False, dashboard: bool = False) -> str:
     key, _ = _app_keys()
     now = time.time()
-    for st in [k for k, (_, t) in _logins.items() if now - t > LOGIN_TTL]:
+    for st in [k for k, (_, t, _d) in _logins.items() if now - t > LOGIN_TTL]:
         _logins.pop(st, None)
     state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(48)
-    _logins[state] = (verifier, now)
+    _logins[state] = (verifier, now, dashboard)
     # TikTok verlangt den SHA-256 hier als Hex, nicht wie sonst bei PKCE als Base64url
     return AUTH_URL + "?" + urllib.parse.urlencode({
-        "client_key": key, "response_type": "code", "scope": SCOPES, "redirect_uri": redirect_uri(), "state": state,
+        "client_key": key, "response_type": "code", "scope": f"{SCOPES},{UPLOAD_SCOPE}" if upload else SCOPES, "redirect_uri": redirect_uri(), "state": state,
         "code_challenge": hashlib.sha256(verifier.encode()).hexdigest(), "code_challenge_method": "S256"})
 
 
@@ -173,9 +174,14 @@ def _store_tokens(a: TikTokAccount, tok: dict) -> None:
     a.token_expires_at = now + timedelta(seconds=int(tok.get("expires_in") or 0))
 
 
+def from_dashboard(state: str) -> bool:
+    """Wurde diese Anmeldung im Dashboard gestartet? Muss vor finish_login gefragt werden."""
+    return _logins.get(state, ("", 0.0, False))[2]
+
+
 def finish_login(code: str, state: str) -> str:
     """Anmeldung abschließen; gibt die Konto-ID zurück."""
-    verifier, started = _logins.pop(state, ("", 0.0))
+    verifier, started, _ = _logins.pop(state, ("", 0.0, False))
     if not verifier or time.time() - started > LOGIN_TTL:
         raise ClipError(ErrorCode.CONFLICT, "Diese Anmeldung ist abgelaufen.", "Die Anmeldung neu starten.")
     key, secret = _app_keys()
@@ -189,6 +195,7 @@ def finish_login(code: str, state: str) -> str:
         a = s.exec(select(TikTokAccount).where(TikTokAccount.open_id == tok["open_id"])).first() \
             or TikTokAccount(source="api", open_id=tok["open_id"])
         _store_tokens(a, tok)
+        a.scopes = str(tok.get("scope", ""))
         a.error = ""
         s.add(a)
         s.commit()
@@ -337,6 +344,13 @@ def remove(account_id: str) -> None:
             for snap in s.exec(select(TikTokSnapshot).where(TikTokSnapshot.video_id == v.id)).all():
                 s.delete(snap)
             s.delete(v)
+        for w in s.exec(select(Watch).where(Watch.tiktok_account_id == account_id)).all():
+            w.tiktok_account_id = ""
+            s.add(w)
+        for d in s.exec(select(TikTokDraft).where(TikTokDraft.account_id == account_id,
+                                                  TikTokDraft.status == "waiting")).all():
+            d.status = "discarded"
+            s.add(d)
         s.delete(a)
         s.commit()
 

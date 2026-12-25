@@ -153,6 +153,15 @@
 .controls { position: absolute; left: 50%; bottom: 16px; translate: -50% 0; display: flex; align-items: center; gap: var(--space-1); padding: 6px; border-radius: var(--radius-pill); z-index: 3; }
 [data-theme="xiaomi"] .controls { border-radius: var(--radius-md); }
 .controls .time { padding: 0 var(--space-3); font-size: var(--text-xs); font-variant-numeric: tabular-nums; font-weight: var(--weight-medium); min-width: 108px; text-align: center; }
+.listen-volume { display: flex; align-items: center; gap: var(--space-1); width: 128px; padding-right: var(--space-2); flex-shrink: 0; }
+.listen-volume .slider { flex: 1; min-width: 0; }
+@media (max-width: 720px) and (pointer: coarse) { /* am Handy regeln das die Tasten */
+  .listen-volume { width: auto; padding: 0; }
+  .listen-volume .slider { display: none; }
+}
+.clip-volume { display: flex; align-items: center; gap: var(--space-2); max-width: 260px; font-size: var(--text-xs); }
+.clip-volume .slider { flex: 1; }
+.clip-volume .tnum { min-width: 44px; text-align: right; }
 .timeline-panel { grid-column: 1; grid-row: 2; padding: var(--space-3) var(--space-4) var(--space-4); border-radius: var(--radius-xl); display: flex; flex-direction: column; gap: var(--space-2); }
 .timeline { position: relative; border-radius: var(--radius-sm); overflow: hidden; }
 .heat { height: 10px; width: 100%; display: block; border-radius: 4px; }
@@ -186,6 +195,7 @@
 .lib-card .thumb { aspect-ratio: 9 / 16; }
 .lib-card .thumb.r-16-9 { aspect-ratio: 16 / 9; }
 .lib-card .thumb.r-1-1 { aspect-ratio: 1; }
+.lib-upload { margin-top: 8px; justify-content: center; }
 .lib-card .thumb.r-4-5 { aspect-ratio: 4 / 5; }
 .lib-card .meta { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-xs); }
 .preview-video { width: 100%; max-height: 70vh; border-radius: var(--radius-md); background: #000; display: block; }
@@ -205,7 +215,10 @@
   .nav-item span, .brand-name, .sidebar-foot .hide-sm { display: none; }
   .editor { grid-template-columns: 1fr; grid-template-rows: auto auto auto; overflow: auto; }
   .stage { min-height: 50vh; }
-  .inspector { grid-column: 1; grid-row: auto; }
+  /* Seite scrollt als Ganzes: der Bereich darf nicht auf die Resthöhe schrumpfen, sonst verdeckt der Knopf alles */
+  .inspector { grid-column: 1; grid-row: auto; min-height: max-content; overflow: visible; }
+  .inspector-body { overflow: visible; }
+  .cap-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 }
 
 /* ---------------------------------------------------------------- Viralität */
@@ -245,6 +258,10 @@
 .stat-row { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); }
 .stat-row .views { font-weight: var(--weight-bold); font-size: var(--text-sm); }
 .watch-card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-lg); }
+.draft-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; }
+.draft-row > img, .draft-thumb { width: 40px; height: 64px; object-fit: cover; border-radius: var(--radius-sm); background: var(--glass-border); flex: none; }
+.draft-title { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .draft-row { flex-wrap: wrap; } }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 60%, transparent); animation: live-pulse 1.6s infinite; }
 @keyframes live-pulse { 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 [data-fx="off"] .live-dot { animation: none; }
@@ -290,10 +307,12 @@
   [data-embed] .nav-item span { display: block; }
   [data-embed] .nav-item { white-space: nowrap; }
   [data-embed] .brand, [data-embed] .topbar { display: none; }
-  [data-embed] .sidebar-foot { margin: 0 var(--space-2) 0 auto; }
+  [data-embed] .sidebar-foot { margin: 0 var(--space-2) 0 auto; flex-direction: row; align-items: center; }
   [data-embed] .sidebar-foot .hide-sm { display: inline-flex; align-self: center !important; }
 }
-@media (min-width: 721px) and (max-width: 860px) { [data-embed] .sidebar-foot { display: none; } }
+@media (min-width: 721px) and (max-width: 960px) { [data-embed] .sidebar-foot .hide-sm { display: none; } }
+/* Schmal: nur der aktive Punkt behält seinen Namen, damit der Lautstärke-Regler Platz hat */
+@media (min-width: 721px) and (max-width: 860px) { [data-embed] .nav-item:not(.active) span:not(.nav-bg) { display: none; } }
 
 /* ================================ Smartphone ================================ */
 @media (max-width: 720px) {
@@ -321,6 +340,7 @@
   .player-wrap { aspect-ratio: 16 / 9; flex: none; }
   .controls { bottom: 8px; padding: 4px; scale: .86; }
   .controls .time { min-width: 84px; padding: 0 6px; }
+
   .timeline-panel { padding: 10px; border-radius: 20px; }
   .timeline-bar { flex-wrap: wrap; }
   .inspector { border-radius: 20px; overflow: visible; }
@@ -441,6 +461,8 @@ body:has(.dock) .page-inner { padding-bottom: 140px; }
 .tt-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--space-3); margin: 0; }
 .tt-detail dt { font-size: var(--text-xs); color: var(--fg-muted); }
 .tt-detail dd { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+.tt-connect { position: relative; max-width: 680px; height: 100dvh; overflow-y: auto; }
+.tt-connect h1 { font-size: var(--text-xl); }
 .tt-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: var(--text-sm); }
 .tt-steps a { color: var(--accent-strong); }
 .tt-steps code { font-size: var(--text-xs); }
