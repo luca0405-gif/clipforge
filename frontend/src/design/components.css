@@ -195,6 +195,7 @@
 .lib-card .thumb { aspect-ratio: 9 / 16; }
 .lib-card .thumb.r-16-9 { aspect-ratio: 16 / 9; }
 .lib-card .thumb.r-1-1 { aspect-ratio: 1; }
+.lib-upload { margin-top: 8px; justify-content: center; }
 .lib-card .thumb.r-4-5 { aspect-ratio: 4 / 5; }
 .lib-card .meta { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-xs); }
 .preview-video { width: 100%; max-height: 70vh; border-radius: var(--radius-md); background: #000; display: block; }

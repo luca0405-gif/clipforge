@@ -204,6 +204,8 @@ Unter **Live → Auto-Watch** „Neueste Clips“ wählen und Kanäle hinzufüge
 - Kein Clip wird doppelt geholt. Clips, die im Abstand von unter 3 Minuten entstanden sind, gelten als dieselbe Szene. Clips unter 5 Sekunden werden übersprungen.
 - **Als Entwurf senden an** (optional) legt fertige Clips ins Postfach des gewählten TikTok-Kontos. Gepostet wird erst in der TikTok-App von Hand. Ohne Auswahl bleibt der Clip nur in der Bibliothek.
 
+**Einzeln hochladen:** In der **Bibliothek** hat jedes fertige Video den Knopf **Hochladen**. Er legt genau dieses Video als Entwurf ins Postfach des gewählten TikTok-Kontos und zeigt danach den Stand. Ohne berechtigtes Konto öffnet er die offizielle Anmeldung. Schnittstelle: `POST /api/tiktok/drafts` mit `export_id` und `account_id`.
+
 Voraussetzungen für Entwürfe: in der eigenen TikTok-App zusätzlich das Produkt „Content Posting API“ und die Berechtigung `video.upload`, das Konto unter „Target users“, dann **TikTok → Konten → Offizielle Anmeldung** mit eingeschaltetem „Clips als Entwurf“.
 
 | Grenze von TikTok | Folge in ClipForge |

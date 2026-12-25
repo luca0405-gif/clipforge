@@ -16,7 +16,7 @@ export function ConnectDialog({ open, onOpenChange, accounts }: { open: boolean;
 }
 
 /** Inhalt des Dialogs; auch als eigene Seite für das Dashboard (ConnectPage). */
-export function ConnectForm({ accounts, onDone, official = false }: { accounts: TikTokAccount[]; onDone?: () => void; official?: boolean }) {
+export function ConnectForm({ accounts, onDone, official = false, dashboard = official }: { accounts: TikTokAccount[]; onDone?: () => void; official?: boolean; /** nach der Anmeldung zurück auf die eigene Seite statt nach ClipForge */ dashboard?: boolean }) {
   const qc = useQueryClient();
   const [way, setWay] = useState<"public" | "api">(official ? "api" : "public");
   const [name, setName] = useState("");
@@ -34,7 +34,7 @@ export function ConnectForm({ accounts, onDone, official = false }: { accounts: 
   const start = useMutation({
     mutationFn: async () => {
       if (key.trim() && secret.trim()) await api.saveSettings({ tiktok_client_key: key.trim(), tiktok_client_secret: secret.trim() });
-      return api.tiktokLogin(upload, official);
+      return api.tiktokLogin(upload, dashboard);
     },
     onSuccess: (r) => {
       if (!EMBEDDED) return location.assign(r.url);

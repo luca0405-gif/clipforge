@@ -9,7 +9,7 @@ import { api } from "../../lib/api";
 import { fmtRelative } from "../../lib/format";
 import type { TikTokDraft } from "../../lib/types";
 
-const STATUS: Record<TikTokDraft["status"], { label: string; tone: string }> = {
+export const STATUS: Record<TikTokDraft["status"], { label: string; tone: string }> = {
   waiting: { label: "Wartet", tone: "" },
   processing: { label: "Wird übertragen", tone: "accent" },
   inbox: { label: "Im TikTok-Postfach", tone: "accent" },

@@ -63,6 +63,33 @@ def enqueue(export_id: str) -> None:
         s.commit()
 
 
+def add(export_id: str, account_id: str) -> str:
+    """„Hochladen“ in der Bibliothek: ein fertiges Video für das gewählte Konto einreihen; gibt die Entwurfs-ID zurück."""
+    with session_scope() as s:
+        e = s.get(Export, export_id)
+        if not e:
+            raise ClipError(ErrorCode.NOT_FOUND, "Export nicht gefunden.")
+        if e.status != "done" or not e.path or not Path(e.path).is_file():
+            raise ClipError(ErrorCode.CONFLICT, "Das Video ist nicht fertig oder die Datei fehlt.", "Den Clip erneut exportieren.")
+        require_account(s, account_id)
+        rows = s.exec(select(TikTokDraft).where(TikTokDraft.export_id == export_id, TikTokDraft.account_id == account_id)).all()
+        if any(d.status in OPEN for d in rows):
+            raise ClipError(ErrorCode.CONFLICT, "Das Video liegt schon bei diesem TikTok-Konto.",
+                            "In der TikTok-App die Benachrichtigung im Postfach öffnen und dort posten.")
+        p = s.get(Project, e.project_id)
+        meta = p.meta if p else {}
+        w = s.get(Watch, meta.get("watch_id", ""))
+        created = meta.get("clip_created_at")
+        # Bereits Gepostetes bleibt als eigener Eintrag stehen, alles andere wird wiederverwendet
+        d = next((d for d in rows if d.status != "posted"), None) or TikTokDraft(
+            export_id=e.id, project_id=e.project_id, account_id=account_id, channel=w.channel if w else "",
+            clip_created_at=datetime.fromisoformat(created) if created else e.created_at)
+        d.title, d.status, d.error, d.attempts, d.created_at = e.title, "waiting", "", 0, datetime.now(UTC)
+        s.add(d)
+        s.commit()
+        return d.id
+
+
 # ------------------------------------------------------------------------------------------------- Übertragung
 def chunk_plan(size: int) -> tuple[int, int]:
     """(chunk_size, total_chunk_count); der letzte Teil nimmt den Rest auf."""
@@ -137,14 +164,14 @@ def _refresh(d: TikTokDraft, now: datetime) -> None:
                     s.commit()
 
 
-def _send_waiting(account_id: str, now: datetime) -> None:
+def _send_waiting(account_id: str, now: datetime, first: str = "") -> None:
     with session_scope() as s:
         rows = s.exec(select(TikTokDraft).where(TikTokDraft.account_id == account_id)
                       .order_by(col(TikTokDraft.clip_created_at).desc())).all()
         allowed = can_upload(s.get(TikTokAccount, account_id))
         paths = {d.id: (e.path if (e := s.get(Export, d.export_id)) else "") for d in rows if d.status == "waiting"}
     free = MAX_OPEN - sum(1 for d in rows if d.status in OPEN and d.sent_at and now - tiktok.utc(d.sent_at) < WINDOW)
-    for d in rows:
+    for d in sorted(rows, key=lambda d: d.id != first):  # sonst bleibt es bei „neueste zuerst“
         if d.status != "waiting":
             continue
         if now - tiktok.utc(d.created_at) > STALE:
@@ -174,8 +201,8 @@ def _send_waiting(account_id: str, now: datetime) -> None:
         free -= 1
 
 
-def tick() -> None:
-    """Ein Durchgang: Stand gesendeter Entwürfe abfragen, danach wartende senden."""
+def tick(first: str = "") -> None:
+    """Ein Durchgang: Stand gesendeter Entwürfe abfragen, danach wartende senden, den Entwurf `first` zuerst."""
     with _lock:
         now = datetime.now(UTC)
         with session_scope() as s:
@@ -187,7 +214,7 @@ def tick() -> None:
                 except ClipError as e:
                     log.info("Stand von Entwurf %s nicht abrufbar: %s", d.id, e.message)
         for account_id in {d.account_id for d in rows if d.status == "waiting"}:
-            _send_waiting(account_id, now)
+            _send_waiting(account_id, now, first)
 
 
 def _text(s: Session, d: TikTokDraft) -> str:

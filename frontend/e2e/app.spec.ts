@@ -333,3 +333,48 @@ test("Nach einem Update lädt sich die Oberfläche neu, aber nicht im Editor", a
   await page.waitForTimeout(1500);
   expect(loads).toBe(2);
 });
+
+test("Hochladen-Knopf: Konto wählen, Entwurf senden, Stand sehen", async ({ page }) => {
+  const now = new Date().toISOString();
+  const ex = (id: string, status = "done") => ({ id, clip_id: "c", project_id: "p", project_title: "Projekt", job_id: "", title: `Video ${id}`, status, path: "x", thumb_path: "", srt_path: "", aspect: "9:16",
+    virality: 0, virality_info: {}, published: [], width: 1080, height: 1920, duration: 20, size_bytes: 1000, settings: {}, error: null, created_at: now });
+  const account = (id: string, username: string, can_upload: boolean) => ({ id, source: can_upload ? "api" : "public", username, display_name: "", avatar_url: "", error: "", synced_at: null, can_upload });
+  let accounts = [account("b", "erstes", false)];
+  const drafts: Record<string, unknown>[] = [];
+  const sent: unknown[] = [];
+  await page.route("**/api/exports", (r) => r.fulfill({ json: [ex("eins"), ex("zwei"), ex("kaputt", "error")] }));
+  await page.route("**/api/tiktok/overview*", (r) => r.fulfill({ json: { accounts, totals: {}, daily: [], videos: [], tracking_since: null, synced_at: null } }));
+  await page.route("**/api/tiktok/drafts*", (r) => {
+    if (r.request().method() === "GET") return r.fulfill({ json: drafts });
+    const body = r.request().postDataJSON();
+    sent.push(body);
+    drafts.unshift({ ...body, id: "d", project_id: "p", account: "zweites", title: "Video eins", channel: "marli", text: "Titel #tag", status: "inbox", clip_created_at: now, created_at: now, sent_at: now, attempts: 0, error: "", has_file: true });
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto("/library");
+  await expect(page.getByTestId("upload-card")).toHaveCount(2); // nur fertige Videos
+  const card = page.getByTestId("export-card").filter({ hasText: "Video eins" });
+  await card.getByTestId("upload-card").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveCount(1); // öffnet nicht zusätzlich die Detailansicht
+  await expect(dialog.getByRole("button", { name: "Bei TikTok anmelden" })).toBeVisible();
+  await page.screenshot({ path: "/tmp/upload-connect.png" });
+
+  accounts = [account("b", "erstes", false), account("a", "zweites", true)]; // Anmeldung in einem anderen Tab
+  await expect(dialog.getByTestId("upload-account")).toHaveCount(1, { timeout: 8000 });
+  await expect(dialog.getByTestId("upload-account")).toContainText("@zweites");
+  expect(sent).toEqual([]);
+  await page.screenshot({ path: "/tmp/upload-ready.png" });
+  await dialog.getByRole("button", { name: "Hochladen" }).click();
+  await expect(dialog.getByTestId("upload-account")).toContainText("Im TikTok-Postfach");
+  await expect(dialog.getByRole("button", { name: "Hochladen", exact: true })).toHaveCount(0);
+  expect(sent).toEqual([{ export_id: "eins", account_id: "a" }]);
+  await page.screenshot({ path: "/tmp/upload-done.png" });
+  await page.keyboard.press("Escape");
+  await expect(card.getByTestId("upload-card")).toHaveText("Im TikTok-Postfach");
+  await page.screenshot({ path: "/tmp/upload-cards.png" });
+
+  await page.getByTestId("export-card").filter({ hasText: "Video zwei" }).click();
+  await dialog.getByRole("button", { name: "Hochladen" }).click();
+  await expect(page.getByTestId("upload-account")).toBeVisible();
+});

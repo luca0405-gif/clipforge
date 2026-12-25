@@ -388,3 +388,48 @@ def test_old_database_is_migrated(tmp_path):
 
     with Session(e) as s:
         assert s.exec(select(Watch.mode, Watch.clips_per_day, Watch.seen_clips)).one() == ("vod", 1, [])
+
+
+def test_upload_button(client, api, tmp_path):
+    f = tmp_path / "fertig.mp4"
+    f.write_bytes(b"x" * 500)
+    with session_scope() as s:
+        done = Export(clip_id="c", project_id="p", title="Fertig", status="done", path=str(f))
+        busy = Export(clip_id="c", project_id="p", title="Läuft", status="running")
+        public = TikTokAccount(id="nurlesen", source="public", username="x")
+        s.add_all([done, busy, public])
+        s.commit()
+        done_id, busy_id = done.id, busy.id
+
+    def post(export_id, account=api["account"]):
+        return client.post("/api/tiktok/drafts", json={"export_id": export_id, "account_id": account})
+
+    assert post("gibtsnicht").status_code == 404
+    assert post(busy_id).status_code == 409
+    assert post(done_id, "nurlesen").status_code == 409
+    assert not states() and not api["inits"]  # abgelehnt heißt: nichts eingereiht, nichts gesendet
+
+    # Netzfehler: derselbe Eintrag wird beim nächsten Klick wieder benutzt
+    api["init_error"] = ClipError(ErrorCode.LOGIN_REQUIRED, "Anmeldung abgelaufen.")
+    assert post(done_id).status_code == 204 and states() == {"Fertig": "error"}
+    api["init_error"] = None
+    assert post(done_id).status_code == 204
+    rows = client.get("/api/tiktok/drafts?limit=1000").json()
+    assert [(r["export_id"], r["status"]) for r in rows] == [(done_id, "processing")]
+    assert post(done_id).status_code == 409 and len(api["inits"]) == 1  # Doppelklick sendet nicht zweimal
+
+    api["status"] = "PUBLISH_COMPLETE"
+    drafts.tick()
+    assert states() == {"Fertig": "posted"}
+    assert post(done_id).status_code == 204
+    assert sorted(r["status"] for r in client.get("/api/tiktok/drafts").json()) == ["posted", "processing"]
+
+
+def test_clicked_video_goes_first(client, api):
+    for i in range(6):
+        api["add"](f"c{i}", i * 10)
+    with session_scope() as s:
+        last = s.exec(select(TikTokDraft).where(TikTokDraft.title == "c5")).one().id
+    drafts.tick(last)
+    st = states()
+    assert st["c5"] == "processing" and st["c4"] == "waiting"  # nur 5 Plätze, der angeklickte bekommt den ersten

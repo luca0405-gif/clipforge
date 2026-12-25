@@ -71,9 +71,21 @@ def start_login(body: LoginStart | None = None) -> dict:
 
 
 @router.get("/drafts")
-def list_drafts(s: Session = Depends(get_session)) -> list[dict]:
+def list_drafts(limit: int = Query(30, ge=1, le=1000), s: Session = Depends(get_session)) -> list[dict]:
     """Clips auf dem Weg ins TikTok-Postfach, neueste zuerst."""
-    return drafts.listing(s)
+    return drafts.listing(s, limit)
+
+
+class NewDraft(BaseModel):
+    export_id: str
+    account_id: str
+
+
+@router.post("/drafts", status_code=204)
+async def add_draft(body: NewDraft) -> None:
+    """Ein fertiges Video sofort als Entwurf ins TikTok-Postfach senden. Gepostet wird erst in der TikTok-App."""
+    draft_id = drafts.add(body.export_id, body.account_id)
+    await asyncio.to_thread(drafts.tick, draft_id)
 
 
 @router.post("/drafts/{draft_id}/retry", status_code=204)

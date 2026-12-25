@@ -114,6 +114,8 @@ export const api = {
   tiktokLoginInfo: () => req<{ redirect_uri: string; scopes: string[]; upload_scope: string; configured: boolean }>("GET", "/tiktok/login"),
   tiktokLogin: (upload: boolean, dashboard = false) => req<{ url: string }>("POST", "/tiktok/login", { upload, dashboard }),
   tiktokDrafts: () => req<TikTokDraft[]>("GET", "/tiktok/drafts"),
+  tiktokDraftsAll: () => req<TikTokDraft[]>("GET", "/tiktok/drafts?limit=1000"),
+  addDraft: (export_id: string, account_id: string) => req<void>("POST", "/tiktok/drafts", { export_id, account_id }),
   retryDraft: (id: string) => req<void>("POST", `/tiktok/drafts/${id}/retry`),
   draftToPhone: (id: string) => req<void>("POST", `/tiktok/drafts/${id}/phone`),
   phone: () => req<PhoneInfo>("GET", "/tiktok/phone"),
