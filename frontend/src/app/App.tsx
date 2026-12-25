@@ -96,7 +96,7 @@ export function App() {
             <h1>{title}</h1>
             {import.meta.env.VITE_DEMO === "1" && <span className="demo-badge" title="Beispieldaten, nichts wird wirklich geladen oder gerendert">Demo</span>}
             <span className="spacer" />
-            {!EMBEDDED && <ListenVolume label="Lautstärke in ClipForge" />}
+            <ListenVolume label="Lautstärke in ClipForge" />
             <ThemeSwitcher />
           </header>
           <AnimatePresence mode="wait">

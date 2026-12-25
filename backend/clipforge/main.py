@@ -84,7 +84,8 @@ def create_app() -> FastAPI:
         @app.get("/{path:path}", include_in_schema=False)
         async def spa(path: str):
             f = dist / path
-            headers = {"Content-Security-Policy": frame_policy()}
+            # no-cache: sonst zeigt der Browser, vor allem im Dashboard, nach einem Update noch stundenlang die alte Oberfläche
+            headers = {"Content-Security-Policy": frame_policy(), "Cache-Control": "no-cache"}
             if path and f.is_file() and dist in f.resolve().parents:
                 return FileResponse(f, headers=headers)
             return FileResponse(dist / "index.html", headers=headers)

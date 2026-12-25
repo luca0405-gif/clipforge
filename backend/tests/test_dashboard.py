@@ -52,6 +52,7 @@ def test_only_dashboard_may_embed(client, tmp_path, monkeypatch):
     c = TestClient(main.create_app())
     for path in ("/", "/library", "/index.html"):
         assert c.get(path).headers["content-security-policy"] == frame_policy()
+        assert c.get(path).headers["cache-control"] == "no-cache"  # nach einem Update sofort die neue Oberfläche
 
 
 def test_ping_is_readable_for_dashboard_only(client):
