@@ -20,6 +20,7 @@ import { TikTokPage } from "../features/tiktok/TikTokPage";
 import { EMBEDDED } from "../lib/embed";
 import { useEmbedBridge } from "../lib/embedBridge";
 import { useJobs, useLiveUpdates } from "../lib/live";
+import { useReloadAfterUpdate } from "../lib/update";
 
 const NAV = [
   { to: "/", label: "Neuer Clip", icon: Plus, end: true },
@@ -53,6 +54,7 @@ function Editor() {
 export function App() {
   useAppearanceSync();
   useLiveUpdates();
+  useReloadAfterUpdate();
   useEmbedBridge();
   const m = useMotion();
   const location = useLocation();

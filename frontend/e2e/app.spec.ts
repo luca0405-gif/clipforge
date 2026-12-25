@@ -297,3 +297,23 @@ test("Lautstärke: überall derselbe Regler, wartende und fertige Clips", async 
   await page.keyboard.press("Escape");
   await expect(everywhere).toHaveAttribute("aria-valuenow", "0.8");
 });
+
+test("Nach einem Update lädt sich die Oberfläche neu, aber nicht im Editor", async ({ page }) => {
+  let updated = true; // der Server liefert schon die neue Fassung, die Seite ist noch die alte
+  let loads = 0;
+  page.on("request", (r) => {
+    if (!r.isNavigationRequest()) return;
+    if (++loads > 1) updated = false;
+  });
+  await page.route(/:\d+\/$/, async (r) => {
+    if (r.request().isNavigationRequest() || !updated) return r.continue();
+    return r.fulfill({ contentType: "text/html", body: '<script type="module" src="/assets/index-neu.js"></script>' });
+  });
+  await page.goto("/p/x");
+  await page.waitForTimeout(1500);
+  expect(loads).toBe(1);
+  await page.getByRole("link", { name: "Projekte" }).click();
+  await expect.poll(() => loads).toBe(2);
+  await page.waitForTimeout(1500);
+  expect(loads).toBe(2);
+});
