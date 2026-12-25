@@ -16,6 +16,7 @@ import { ProjectsPage } from "../features/home/ProjectsPage";
 import { LibraryPage } from "../features/library/LibraryPage";
 import { LivePage } from "../features/live/LivePage";
 import { SettingsPage } from "../features/settings/SettingsPage";
+import { ConnectPage } from "../features/tiktok/ConnectPage";
 import { TikTokPage } from "../features/tiktok/TikTokPage";
 import { EMBEDDED } from "../lib/embed";
 import { useEmbedBridge } from "../lib/embedBridge";
@@ -61,6 +62,16 @@ export function App() {
   const connected = useJobs((s) => s.connected);
   const isEditor = location.pathname.startsWith("/p/");
   const title = NAV.find((n) => (n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)))?.label ?? "Editor";
+
+  if (location.pathname === "/tiktok/verbinden") {
+    return (
+      <RTooltip.Provider>
+        <div className="ambient" aria-hidden><i /><i /><i /><i /></div>
+        <ConnectPage />
+        <Toasts />
+      </RTooltip.Provider>
+    );
+  }
 
   return (
     <RTooltip.Provider>

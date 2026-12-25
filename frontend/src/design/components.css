@@ -460,6 +460,8 @@ body:has(.dock) .page-inner { padding-bottom: 140px; }
 .tt-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--space-3); margin: 0; }
 .tt-detail dt { font-size: var(--text-xs); color: var(--fg-muted); }
 .tt-detail dd { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+.tt-connect { position: relative; max-width: 680px; height: 100dvh; overflow-y: auto; }
+.tt-connect h1 { font-size: var(--text-xl); }
 .tt-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: var(--text-sm); }
 .tt-steps a { color: var(--accent-strong); }
 .tt-steps code { font-size: var(--text-xs); }

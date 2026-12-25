@@ -112,7 +112,7 @@ export const api = {
   tiktokAdd: (username: string) => req<{ id: string }>("POST", "/tiktok/accounts", { username }),
   tiktokRemove: (id: string) => req<void>("DELETE", `/tiktok/accounts/${id}`),
   tiktokLoginInfo: () => req<{ redirect_uri: string; scopes: string[]; upload_scope: string; configured: boolean }>("GET", "/tiktok/login"),
-  tiktokLogin: (upload: boolean) => req<{ url: string }>("POST", "/tiktok/login", { upload }),
+  tiktokLogin: (upload: boolean, dashboard = false) => req<{ url: string }>("POST", "/tiktok/login", { upload, dashboard }),
   tiktokDrafts: () => req<TikTokDraft[]>("GET", "/tiktok/drafts"),
   retryDraft: (id: string) => req<void>("POST", `/tiktok/drafts/${id}/retry`),
   draftToPhone: (id: string) => req<void>("POST", `/tiktok/drafts/${id}/phone`),

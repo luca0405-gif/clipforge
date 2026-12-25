@@ -61,11 +61,13 @@ def login_info() -> dict:
 
 class LoginStart(BaseModel):
     upload: bool = False  # zusätzlich erlauben, Clips als Entwurf zu senden (Berechtigung video.upload)
+    dashboard: bool = False  # im LifeOS-Dashboard gestartet: danach dorthin zurückschicken statt in die ClipForge-Oberfläche
 
 
 @router.post("/login")
 def start_login(body: LoginStart | None = None) -> dict:
-    return {"url": tiktok.login_url(upload=bool(body and body.upload))}
+    body = body or LoginStart()
+    return {"url": tiktok.login_url(body.upload, body.dashboard)}
 
 
 @router.get("/drafts")
@@ -112,7 +114,8 @@ def discard_draft(draft_id: str) -> None:
 
 @router.get("/callback/", include_in_schema=False)
 async def callback(code: str = "", state: str = "", error: str = "", error_description: str = "") -> RedirectResponse:
-    """Rücksprung von TikTok; das Ergebnis zeigt die Auswertungsseite an."""
+    """Rücksprung von TikTok; das Ergebnis zeigt die Auswertungsseite an (oder die Verbindungsseite des Dashboards)."""
+    page = "/tiktok/verbinden" if tiktok.from_dashboard(state) else "/tiktok"
     try:
         if error or not code:
             raise ClipError(ErrorCode.LOGIN_REQUIRED, "TikTok hat die Anmeldung abgebrochen.",
@@ -120,5 +123,5 @@ async def callback(code: str = "", state: str = "", error: str = "", error_descr
         account_id = await asyncio.to_thread(tiktok.finish_login, code, state)
         await asyncio.to_thread(tiktok.sync_account, account_id)
     except ClipError as e:
-        return RedirectResponse("/tiktok?" + urlencode({"error": f"{e.message} {e.hint}".strip()}), 303)
-    return RedirectResponse("/tiktok?connected=1", 303)
+        return RedirectResponse(f"{page}?" + urlencode({"error": f"{e.message} {e.hint}".strip()}), 303)
+    return RedirectResponse(f"{page}?connected=1", 303)

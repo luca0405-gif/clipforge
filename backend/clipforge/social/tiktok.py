@@ -42,7 +42,7 @@ METRICS = ("views", "likes", "comments", "shares", "saves")
 LOGIN_TTL = 900.0
 
 _sync_lock = threading.Lock()
-_logins: dict[str, tuple[str, float]] = {}  # state -> (code_verifier, Startzeit)
+_logins: dict[str, tuple[str, float, bool]] = {}  # state -> (code_verifier, Startzeit, aus dem Dashboard)
 
 
 def utc(d: datetime) -> datetime:
@@ -154,13 +154,13 @@ def redirect_uri() -> str:
     return f"http://127.0.0.1:{get_settings().port}/api/tiktok/callback/"
 
 
-def login_url(upload: bool = False) -> str:
+def login_url(upload: bool = False, dashboard: bool = False) -> str:
     key, _ = _app_keys()
     now = time.time()
-    for st in [k for k, (_, t) in _logins.items() if now - t > LOGIN_TTL]:
+    for st in [k for k, (_, t, _d) in _logins.items() if now - t > LOGIN_TTL]:
         _logins.pop(st, None)
     state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(48)
-    _logins[state] = (verifier, now)
+    _logins[state] = (verifier, now, dashboard)
     # TikTok verlangt den SHA-256 hier als Hex, nicht wie sonst bei PKCE als Base64url
     return AUTH_URL + "?" + urllib.parse.urlencode({
         "client_key": key, "response_type": "code", "scope": f"{SCOPES},{UPLOAD_SCOPE}" if upload else SCOPES, "redirect_uri": redirect_uri(), "state": state,
@@ -174,9 +174,14 @@ def _store_tokens(a: TikTokAccount, tok: dict) -> None:
     a.token_expires_at = now + timedelta(seconds=int(tok.get("expires_in") or 0))
 
 
+def from_dashboard(state: str) -> bool:
+    """Wurde diese Anmeldung im Dashboard gestartet? Muss vor finish_login gefragt werden."""
+    return _logins.get(state, ("", 0.0, False))[2]
+
+
 def finish_login(code: str, state: str) -> str:
     """Anmeldung abschließen; gibt die Konto-ID zurück."""
-    verifier, started = _logins.pop(state, ("", 0.0))
+    verifier, started, _ = _logins.pop(state, ("", 0.0, False))
     if not verifier or time.time() - started > LOGIN_TTL:
         raise ClipError(ErrorCode.CONFLICT, "Diese Anmeldung ist abgelaufen.", "Die Anmeldung neu starten.")
     key, secret = _app_keys()

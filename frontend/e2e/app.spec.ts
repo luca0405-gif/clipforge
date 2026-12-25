@@ -145,6 +145,22 @@ test("TikTok-Auswertung: Zahlen pro Video, Sortierung, Verlauf und Verbinden", a
   await expect(page.getByText(/kein gültiger TikTok-Nutzername/)).toBeVisible();
 });
 
+test("TikTok verbinden: Seite für das Dashboard", async ({ page }) => {
+  await page.route("**/api/tiktok/login", (r) => r.fulfill({ json: { redirect_uri: "http://127.0.0.1:8765/api/tiktok/callback/", scopes: ["user.info.basic", "video.list"], upload_scope: "video.upload", configured: false } }));
+  await page.goto("/tiktok/verbinden");
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await expect(page.getByText("user.info.basic, video.list, video.upload")).toBeVisible();
+  const start = page.getByRole("button", { name: "Bei TikTok anmelden" });
+  await expect(start).toBeDisabled();
+  await page.getByLabel("Client Key").fill("k");
+  await page.getByLabel("Client Secret").fill("s");
+  await expect(start).toBeEnabled();
+  await page.goto("/tiktok/verbinden?error=Abgebrochen");
+  await expect(page.getByRole("alert")).toContainText("Abgebrochen");
+  await page.goto("/tiktok/verbinden?connected=1");
+  await expect(page.getByText("TikTok-Konto verbunden")).toBeVisible();
+});
+
 test("Neueste Clips: Kanal anlegen und TikTok-Entwürfe", async ({ page }) => {
   const draft = (id: string, status: string, extra = {}) => ({
     id, export_id: "x", project_id: "p", account_id: "a", account: "kanal", title: `Clip ${id}`, channel: "marli", text: "Titel #tag", status,

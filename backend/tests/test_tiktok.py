@@ -180,6 +180,18 @@ def test_official_login(client, profile, monkeypatch):
     assert calls[-1][0].endswith("/oauth/revoke/") and calls[-1][1]["token"] == "t2"
 
 
+def test_login_from_dashboard_returns_to_connect_page(client, monkeypatch):
+    client.put("/api/settings", json={"tiktok_client_key": "key", "tiktok_client_secret": "geheim1234"})
+    monkeypatch.setattr(tiktok, "finish_login", lambda code, state: "a")
+    monkeypatch.setattr(tiktok, "sync_account", lambda _: None)
+    for params, end in (({"code": "c"}, "connected=1"), ({"error": "access_denied"}, "error=")):
+        url = client.post("/api/tiktok/login", json={"upload": True, "dashboard": True}).json()["url"]
+        q = parse_qs(urlparse(url).query)
+        assert q["scope"] == ["user.info.basic,video.list,video.upload"]
+        r = client.get("/api/tiktok/callback/", params={**params, "state": q["state"][0]}, follow_redirects=False)
+        assert r.headers["location"].startswith(f"/tiktok/verbinden?{end}")
+
+
 def test_failed_sync_is_shown_on_account(client, profile, monkeypatch):
     profile["entries"] = [entry("1", 900)]
     client.post("/api/tiktok/accounts", json={"username": "kanal"})

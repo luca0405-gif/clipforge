@@ -186,6 +186,8 @@ def start_clipforge() -> dict:
 
 **3. Kachel auf der Startseite (optional):** `GET http://127.0.0.1:8765/api/dashboard/summary?limit=6` liefert `projects`, `clips_done`, `jobs` (laufend, mit Fortschritt), `top_clips` (nach Viralität), `latest_clips` (neueste zuerst; je Clip auch `channel` und `clip_created_at`, der Zeitpunkt auf Twitch) und `connections` (Twitch-Kanäle, Live-Puffer, TikTok-Konten, Claude). Jeder Eintrag in `jobs` und den Clip-Listen hat einen `path` für das Panel.
 
+Zum Verbinden eines TikTok-Kontos gibt es die Seite `/tiktok/verbinden` ohne ClipForge-Navigation; das Dashboard zeigt sie mit `<clip-forge path="/tiktok/verbinden">` in seinem TikTok-Bereich. Client Key und Secret bleiben so bei ClipForge.
+
 Die offizielle TikTok-Anmeldung öffnet sich aus dem Dashboard heraus in einem neuen Tab, weil TikTok sich nicht einbetten lässt.
 
 ### Auto-Watch (Twitch)
