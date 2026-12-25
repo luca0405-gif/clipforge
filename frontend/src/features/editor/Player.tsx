@@ -1,6 +1,6 @@
 import { Pause, Play, Repeat, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
-import { Button, Tip } from "../../components/ui";
+import { Button, Slider, Tip } from "../../components/ui";
 import { ambientFromElement, setAmbient } from "../../design/ambient";
 import { api } from "../../lib/api";
 import { fmtTime } from "../../lib/format";
@@ -9,17 +9,39 @@ import { useEditor } from "./store";
 
 const RATIO: Record<string, number> = { "9:16": 9 / 16, "1:1": 1, "16:9": 16 / 9, "4:5": 4 / 5 };
 
+const VOLUME_KEY = "clipforge.player-volume";
+function savedVolume(): number {
+  try {
+    const v = parseFloat(localStorage.getItem(VOLUME_KEY) ?? "");
+    return v > 0 && v <= 1 ? v : 1;
+  } catch {
+    return 1;
+  }
+}
+
 export function Player({ project, clipRange }: { project: Project; clipRange: { start: number; end: number } | null }) {
   const ref = useRef<HTMLVideoElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const { setVideo, set, playing, time, duration, toggle, seek, loop, settings, setSettings, editRect } = useEditor();
   const [muted, setMuted] = useState(false);
+  const [listen, setListen] = useState(savedVolume);
   const [box, setBox] = useState({ w: 0, h: 0 });
 
   useEffect(() => {
     setVideo(ref.current);
     return () => setVideo(null);
   }, [setVideo]);
+
+  // Nur fürs Anhören; die Lautstärke im fertigen Video steht im Export-Bereich und ist hier bis 100 % mit zu hören
+  const clipVolume = settings.volume ?? 1;
+  useEffect(() => {
+    if (ref.current) ref.current.volume = listen * Math.min(1, clipVolume);
+  }, [listen, clipVolume]);
+  const changeListen = (v: number) => {
+    setListen(v);
+    setMuted(v === 0);
+    try { localStorage.setItem(VOLUME_KEY, String(v)); } catch { /* ohne Speicher gilt sie nur für diese Seite */ }
+  };
 
   // Clip-Schleife: per Animation-Frame statt nur „timeupdate“ (feuert nur alle ~250 ms und gar nicht mehr,
   // wenn das Video am Clip-Ende zugleich zu Ende ist). Aktuelle Werte über Refs, damit nichts veraltet.
@@ -130,7 +152,8 @@ export function Player({ project, clipRange }: { project: Project; clipRange: { 
         <Tip label="5 s vor (Shift + →)"><Button icon variant="ghost" onClick={() => seek(time + 5)} aria-label="Vor"><SkipForward /></Button></Tip>
         <span className="time">{fmtTime(time, true)} / {fmtTime(duration)}</span>
         <Tip label="Clip in Schleife (L)"><Button icon variant="ghost" onClick={() => set({ loop: !loop })} aria-pressed={loop} style={{ color: loop ? "var(--accent)" : undefined }} aria-label="Schleife"><Repeat /></Button></Tip>
-        <Button icon variant="ghost" onClick={() => setMuted(!muted)} aria-label="Ton">{muted ? <VolumeX /> : <Volume2 />}</Button>
+        <Button icon variant="ghost" onClick={() => (listen === 0 ? changeListen(1) : setMuted(!muted))} aria-label="Ton">{muted ? <VolumeX /> : <Volume2 />}</Button>
+        <div className="player-volume"><Slider value={muted ? 0 : listen} step={0.05} onChange={changeListen} label="Lautstärke beim Anhören" /></div>
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ export const DEFAULT_EXPORT: ExportSettings = {
   glass_mode: "dark",
   quality: "max",
   normalize: true,
+  volume: 1,
   focus_x: 0.5,
   focus_y: 0.5,
   content: null,

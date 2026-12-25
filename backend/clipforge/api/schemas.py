@@ -91,6 +91,7 @@ class ExportRequest(BaseModel):
     word_anim: Literal["auto", "reveal", "pop", "bounce", "highlight", "fade", "typewriter", "slide", "group"] = "auto"
     quality: Literal["max", "high", "fast"] | None = None
     normalize: bool = True
+    volume: float = Field(1.0, ge=0, le=2)  # nach der Normalisierung; 1 = unverändert
     # "1080": 1080×1920 (TikTok/Reels/Shorts), "2160": 2160×3840 für YouTube Shorts (besserer VP9/AV1-Encode)
     resolution: Literal["1080", "2160"] = "1080"
     sharpen: bool = True

@@ -415,7 +415,7 @@ def render_export(ctx: JobContext, project: Project, clip: Clip, export: Export)
             measured = _checkpoint(work, "loudness", [clip.start, duration],
                                    lambda: _measure_loudness(src["inputs"][a_idx], clip.start, duration, ctx))
         graph.append(builder.audio_chain(f"[{a_idx}:a]", "[aout]", duration, normalize, measured,
-                                         soxr="soxr" in filters))
+                                         soxr="soxr" in filters, volume=float(settings.get("volume", 1.0))))
 
     quality = settings.get("quality") or s.quality
     encoder = pick_encoder(settings.get("encoder_mode", "auto"))

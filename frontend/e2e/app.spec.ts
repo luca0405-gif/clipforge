@@ -229,3 +229,29 @@ test("Projekte: aussortierte ausblenden und zurückholen", async ({ page }) => {
   await page.getByText("Alle", { exact: true }).click();
   await expect(cards).toHaveCount(2);
 });
+
+test("Lautstärke: im fertigen Video und beim Anhören", async ({ page }) => {
+  await page.goto("/projects");
+  await page.getByTestId("project-card").filter({ hasText: /\d Clips/ }).first().click();
+  await page.getByTestId("clip-item").first().click();
+  await page.getByRole("button", { name: /Export/ }).first().click();
+  const volume = () => page.getByTestId("player").evaluate((v: HTMLVideoElement) => v.volume);
+  const clip = page.getByRole("slider", { name: "Lautstärke im Video" });
+  await clip.focus();
+  await clip.press("Home");
+  await expect(page.getByText("Stumm", { exact: true })).toBeVisible();
+  for (let i = 0; i < 10; i++) await clip.press("ArrowRight");
+  await expect(page.getByText("50 %", { exact: true })).toBeVisible();
+  expect(await volume()).toBeCloseTo(0.5);
+  const listen = page.getByRole("slider", { name: "Lautstärke beim Anhören" });
+  await listen.focus();
+  for (let i = 0; i < 10; i++) await listen.press("ArrowLeft");
+  expect(await volume()).toBeCloseTo(0.25);
+  await page.screenshot({ path: "/tmp/volume.png" });
+  let sent: { volume?: number } = {};
+  await page.route("**/api/clips/*/export", (r) => { sent = r.request().postDataJSON(); return r.abort(); });
+  await page.getByTestId("export").click();
+  await expect.poll(() => sent.volume).toBeCloseTo(0.5);
+  await page.reload();
+  await expect(listen).toHaveAttribute("aria-valuenow", "0.5"); // Anhören bleibt gemerkt
+});

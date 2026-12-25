@@ -134,6 +134,13 @@ export function ExportPanel({ project, clip }: { project: Project; clip: Clip | 
         <span className="subtle" style={{ fontSize: "var(--text-2xs)" }}>Steht das ganze Video über dem Bild.</span>
       </div>
 
+      <div className="opt-group">
+        <span className="eyebrow">Lautstärke</span>
+        <span className="label tnum">{settings.volume === 0 ? "Stumm" : `${Math.round(settings.volume * 100)} %`}</span>
+        <Slider value={settings.volume} min={0} max={2} step={0.05} onChange={(volume) => setSettings({ volume })} label="Lautstärke im Video" />
+        <span className="subtle" style={{ fontSize: "var(--text-2xs)" }}>Gilt für das fertige Video, 100 % ist die normale Lautstärke. Mehr als 100 % hörst du erst dort, nicht in der Vorschau.</span>
+      </div>
+
       <CaptionPanel project={project} clip={clip} />
       {clip && settings.captions !== "none" && <CaptionTextEditor clip={clip} />}
 

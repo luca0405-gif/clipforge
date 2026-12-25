@@ -78,6 +78,7 @@ export type ExportSettings = {
   glass_mode: "dark" | "light";
   quality: "max" | "high" | "fast";
   normalize: boolean;
+  volume: number;
   focus_x: number;
   focus_y: number;
   content?: Rect | null;

@@ -1,9 +1,12 @@
 import json
+import re
 import subprocess
 
 import numpy as np
+import pytest
 
 from clipforge.analysis.virality import score_clip
+from clipforge.api.schemas import ExportRequest
 from clipforge.render import builder
 
 
@@ -35,6 +38,23 @@ def test_two_pass_loudnorm_chain():
     m = {"input_i": "-23.1", "input_tp": "-4.2", "input_lra": "6.0", "input_thresh": "-33.5", "target_offset": "0.3"}
     c = builder.audio_chain("[0:a]", "[a]", 10, True, m, soxr=False)
     assert "measured_I=-23.1" in c and "linear=true" in c and c.endswith("aresample=48000[a]")
+
+
+@pytest.mark.parametrize("volume, expected", [(1.0, -14), (0.5, -20), (1.5, -10.5)])
+def test_volume_changes_finished_loudness(volume, expected):
+    chain = builder.audio_chain("[0:a]", "[a]", 6, True, None, soxr=False, volume=volume)
+    err = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-f", "lavfi", "-i", "sine=f=500:d=6,volume=-6dB", "-filter_complex",
+                          f"{chain};[a]ebur128=peak=true[o]", "-map", "[o]", "-f", "null", "-"], capture_output=True, text=True, check=True).stderr
+    summary = err[err.rindex("Summary:"):]
+    loud = float(re.search(r"I:\s+(-?[\d.]+)", summary)[1])
+    assert abs(loud - expected) < 1.5 and float(re.search(r"Peak:\s+(-?[\d.]+)", summary)[1]) <= -0.5
+
+
+def test_volume_is_limited():
+    assert "volume=0.000" in builder.audio_chain("[0:a]", "[a]", 5, False, volume=0)
+    assert "volume" not in builder.audio_chain("[0:a]", "[a]", 5, True)
+    with pytest.raises(ValueError):
+        ExportRequest(volume=3)
 
 
 def test_tonemap_runs(tmp_path):

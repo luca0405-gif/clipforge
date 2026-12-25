@@ -314,8 +314,8 @@ LOUDNESS = "I=-14:TP=-1.0:LRA=11"  # Social-Media-Ziel (YouTube/TikTok/Instagram
 
 
 def audio_chain(src_label: str, out_label: str, duration: float, normalize: bool,
-                measured: dict | None = None, soxr: bool = True) -> str:
-    """Fades gegen Knackser + Lautheitsnormalisierung.
+                measured: dict | None = None, soxr: bool = True, volume: float = 1.0) -> str:
+    """Fades gegen Knackser + Lautheitsnormalisierung + gewünschte Lautstärke (1 = unverändert, 0 = stumm).
 
     Mit Messwerten aus loudnorm-Pass 1 wird linear normalisiert (kein Pumpen, Dynamik bleibt erhalten);
     ohne Messwerte dynamischer Single-Pass als Rückfall.
@@ -331,6 +331,10 @@ def audio_chain(src_label: str, out_label: str, duration: float, normalize: bool
         else:
             chain += f",loudnorm={LOUDNESS}"
         chain += f",{rs}"  # loudnorm arbeitet intern mit 192 kHz
+    if volume != 1:
+        chain += f",volume={volume:.3f}"
+        if volume > 1:  # Spitzen bei −1 dBFS abfangen, sonst verzerrt es
+            chain += ",alimiter=limit=0.891:level=false:latency=true"
     return chain + out_label
 
 
